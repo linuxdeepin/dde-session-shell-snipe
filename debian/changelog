@@ -1,3 +1,11 @@
+dde-session-shell (6.0.71.1002+pajil) unstable; urgency=medium
+
+  * fix: localize expired AD password change errors
+  * fix: gate Greeter account entry on the user notice
+  * chore: add lock and greeter display diagnostics
+
+ -- chenyuanbo <chenyuanbo@uniontech.com>  Mon, 01 Dec 2026 19:36:00 +0800
+
 dde-session-shell (6.0.71.1001+pajil) unstable; urgency=medium
 
   * fix: correct AD lock screen authentication and expiry
