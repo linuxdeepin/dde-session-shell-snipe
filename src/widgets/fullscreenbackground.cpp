@@ -908,7 +908,9 @@ void FullScreenBackground::setddeGeometry(const QRect &rect)
                       << ", current geometry:" << geometry()
                       << ", screen:" << (m_screen ? m_screen->name() : "null")
                       << ", windowHandle screen:" << (windowHandle() ? windowHandle()->screen()->name() : "null")
-                      << ", dpr:" << devicePixelRatioF();
+                      << ", dpr:" << devicePixelRatioF()
+                      << ", window:" << internalWinId()
+                      << ", model visible:" << m_model->visible() << ", frame visible:" << isVisible();
     setGeometry(rect);
     m_geometryRect = rect;
     m_resetGeometryTimer->start(200);
