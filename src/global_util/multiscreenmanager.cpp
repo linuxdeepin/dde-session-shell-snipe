@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -131,6 +131,9 @@ void MultiScreenManager::onScreenAdded(QPointer<QScreen> screen)
         // 如果m_frames不为空则直接退出
         if (m_frames.isEmpty()) {
             w = m_registerFunction(screen, m_frames.size());
+        } else {
+            qCInfo(DDE_SHELL) << "Skip frame creation in copy mode, screen:" << screen->name()
+                             << ", geometry:" << screen->geometry() << ", frames:" << m_frames.size();
         }
     } else {
         w = m_registerFunction(screen, m_frames.size());
@@ -184,6 +187,8 @@ void MultiScreenManager::onScreenRemoved(QPointer<QScreen> screen)
                 }
                 // 更新frame绑定的屏幕
                 m_frames[validScreen] = frame;
+                qCInfo(DDE_SHELL) << "Migrate frame:" << frame << ", to screen:" << validScreen->name()
+                                 << ", geometry:" << validScreen->geometry();
                 AbstractFullBackgroundInterface *fullScreenFrameInterface = dynamic_cast<AbstractFullBackgroundInterface*>(frame);
                 if (fullScreenFrameInterface) {
                     fullScreenFrameInterface->setScreen(validScreen, true);
@@ -232,9 +237,12 @@ void MultiScreenManager::raiseContentFrame()
 
 void MultiScreenManager::onDisplayModeChanged(const QString &)
 {
+    const bool previousCopyMode = m_isCopyMode;
     m_isCopyMode = (COPY_MODE == getDisplayModeByConfig(m_systemDisplay->GetConfig()));
 
-    qCInfo(DDE_SHELL) << "Display mode changed, copy mode: " << m_isCopyMode << ", screen size: " << qApp->screens().size();
+    qCInfo(DDE_SHELL) << "Display mode changed, previous copy mode:" << previousCopyMode
+                     << ", copy mode:" << m_isCopyMode << ", screens:" << qApp->screens().size()
+                     << ", frames before:" << m_frames.size();
     if (m_isCopyMode) {
         QScreen *validScreen = nullptr;
         for (QScreen *screen : qApp->screens()) {
@@ -251,6 +259,11 @@ void MultiScreenManager::onDisplayModeChanged(const QString &)
             if (!m_frames.contains(screen))
                 onScreenAdded(screen);
         }
+    }
+    for (QScreen *screen : qApp->screens()) {
+        qCInfo(DDE_SHELL) << "Display mode processed, screen:" << screen->name()
+                         << ", geometry:" << screen->geometry() << ", dpr:" << screen->devicePixelRatio()
+                         << ", frame:" << m_frames.value(screen) << ", frames after:" << m_frames.size();
     }
 }
 

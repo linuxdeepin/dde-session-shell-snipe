@@ -21,6 +21,8 @@
 #include <DSysInfo>
 
 #include <QProcess>
+#include <QGuiApplication>
+#include <QScreen>
 
 #include <libintl.h>
 #include <unistd.h>
@@ -284,6 +286,10 @@ void LockWorker::initConnections()
     /* org.freedesktop.login1.Session */
     connect(m_login1SessionSelf, &Login1SessionSelf::ActiveChanged, this, [this](bool active) {
         qCInfo(DDE_SHELL) << "DBus lock service active changed, active: " << active << ", model visible: " << m_model->visible();
+        for (QScreen *screen : QGuiApplication::screens()) {
+            qCInfo(DDE_SHELL) << "Lock session active:" << active << ", screen:" << screen->name()
+                             << ", geometry:" << screen->geometry() << ", dpr:" << screen->devicePixelRatio();
+        }
         m_sessionActive = active;
         if (!active) {
             m_resetSessionTimer->stop();
