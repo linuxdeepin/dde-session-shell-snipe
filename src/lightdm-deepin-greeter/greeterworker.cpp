@@ -1032,8 +1032,8 @@ void GreeterWorker::showMessage(const QString &text, const QLightDM::Greeter::Me
         if (!ensurePasswordChangeAllowed())
             return;
 #ifdef ENABLE_DSS_SNIPE
-        const auto message = PamTranslator::instance()->trans(text);
-        m_passwordChange->message(type == QLightDM::Greeter::MessageTypeError, message == text ? QString() : message);
+        const auto message = PamTranslator::instance()->trans(text, true);
+        m_passwordChange->message(type == QLightDM::Greeter::MessageTypeError, message);
 #else
         m_passwordChange->message(type == QLightDM::Greeter::MessageTypeError);
 #endif
@@ -1078,6 +1078,7 @@ void GreeterWorker::handleAuthenticationComplete(bool result, const QString &acc
             return;
         const bool changed = m_passwordChange->finish(result);
         const QString hint = m_passwordChange->takeHint();
+        const QString errorDetail = m_passwordChange->takeErrorDetail();
         if (!result) {
             if (m_model->currentUser()->limitsInfo(AT_Password).locked) {
                 leavePasswordChange(false);
@@ -1088,7 +1089,7 @@ void GreeterWorker::handleAuthenticationComplete(bool result, const QString &acc
             m_authenticationLocale = m_model->currentUser()->locale();
             m_passwordChange->start({}, m_authenticationLocale, !m_model->currentUser()->isPasswordValid());
             emit m_model->lockPasswordChangeForm(m_passwordChange->currentRequired(), false, false,
-                tr("Password change failed. Please try again."));
+                errorDetail.isEmpty() ? tr("Password change failed. Please try again.") : errorDetail);
             m_greeter->authenticate(m_account);
             return;
         }

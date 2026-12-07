@@ -243,15 +243,19 @@ void GreeterPasswordChange::message(bool error, const QString &translatedError)
     if (!m_active || !m_submitted || !error)
         return;
     if (m_replacementSent) {
-        // PAM output can contain passwords. Never forward it to the UI/log.
         m_errorReceived = true;
-        emit formChanged(currentRequired(), m_busy, translatedError.isEmpty()
-                             ? tr("Password change failed. Please try again.") : translatedError);
+        // PAM reports at most one error per attempt; keep the newest reason.
+        if (!translatedError.isEmpty())
+            m_errorDetail = translatedError;
+        emit formChanged(currentRequired(), m_busy, m_errorDetail.isEmpty()
+                             ? tr("Password change failed. Please try again.") : m_errorDetail);
     } else if (m_expected == Input::New) {
         // An error after a current-password response can be an expiry notice.
         // Advancing to New confirms that authentication passed; asking Current
         // again means the old credential was rejected and must not be replayed.
         m_currentErrorReceived = true;
+        if (!translatedError.isEmpty())
+            m_errorDetail = translatedError;
     }
 }
 
@@ -282,6 +286,7 @@ void GreeterPasswordChange::submit(const QString &current, const QString &passwo
     m_current = oldPassword;
     m_password = password;
     m_hint = hint;
+    m_errorDetail.clear();
     m_busy = m_submitted = true;
     m_idleTimer.stop();
     m_operationTimer.start();
@@ -315,7 +320,8 @@ void GreeterPasswordChange::respondToPrompts()
         m_currentRequired = !m_passwordless && m_current.isEmpty();
         m_operationTimer.stop();
         m_idleTimer.start();
-        emit formChanged(currentRequired(), false, tr("Password change failed. Please try again."));
+        emit formChanged(currentRequired(), false, m_errorDetail.isEmpty()
+                             ? tr("Password change failed. Please try again.") : m_errorDetail);
         return;
     }
 
@@ -395,6 +401,7 @@ void GreeterPasswordChange::reset()
     clearSecrets();
     m_hint.clear();
     m_locale.clear();
+    m_errorDetail.clear();
     emit inputsCleared();
 }
 
@@ -410,8 +417,10 @@ bool GreeterPasswordChange::finish(bool authenticated)
 {
     const bool accepted = m_active && m_submitted && m_confirmationSent && authenticated;
     const QString hint = accepted ? m_hint : QString();
+    const QString detail = accepted ? QString() : m_errorDetail;
     reset();
     m_hint = hint;
+    m_errorDetail = detail;
     return accepted;
 }
 
@@ -420,4 +429,11 @@ QString GreeterPasswordChange::takeHint()
     const QString hint = m_hint;
     m_hint.clear();
     return hint;
+}
+
+QString GreeterPasswordChange::takeErrorDetail()
+{
+    const QString detail = m_errorDetail;
+    m_errorDetail.clear();
+    return detail;
 }

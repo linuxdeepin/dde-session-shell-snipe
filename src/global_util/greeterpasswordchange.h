@@ -33,6 +33,7 @@ public:
     // Returns true only after both replacement-password responses were sent.
     bool finish(bool authenticated);
     QString takeHint();
+    QString takeErrorDetail();
 
 signals:
     void formChanged(bool currentRequired, bool busy, const QString &error);
@@ -62,6 +63,9 @@ private:
     QString m_password;
     QString m_hint;
     QString m_locale;
+    // Most recent non-empty PAM error; a later empty message keeps it. Cleared
+    // on submit() and reset(), and preserved by finish() for the caller.
+    QString m_errorDetail;
     QTimer m_idleTimer;
     QTimer m_operationTimer;
     QTimer m_promptTimer;

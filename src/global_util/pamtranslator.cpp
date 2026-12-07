@@ -35,11 +35,9 @@ QString PamTranslator::trans(const QString &errorTxt, bool force)
     QString content = getTranslation(errorTxt);
 
     // 如果force为true,没有对应方案时用complexity constraints的翻译作为结果
-    if (force) {
-        if (!m_ADomainErrorDetailMap.values().contains(content)) {
-            content = getTranslation("complexity constraints");
-            qInfo() << Q_FUNC_INFO << " Content lost in detailMap : " << content;
-        }
+    if (force && !m_ADomainErrorDetailMap.values().contains(content)) {
+        content = getTranslation("complexity constraints");
+        qInfo() << Q_FUNC_INFO << " Content lost in detailMap : " << content;
     }
 
     return content;

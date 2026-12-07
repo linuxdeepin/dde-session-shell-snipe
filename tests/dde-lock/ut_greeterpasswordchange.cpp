@@ -40,7 +40,7 @@ TEST(UT_GreeterPasswordChange, ShowsTranslatedPamErrorUntilRetry)
     change.prompt("New password:", true);
     ASSERT_TRUE(QTest::qWaitFor([&] { return form.count() > formCount; }));
     EXPECT_FALSE(form.last()[1].toBool());
-    EXPECT_EQ(form.last()[2].toString(), GreeterPasswordChange::tr("Password change failed. Please try again."));
+    EXPECT_EQ(form.last()[2].toString(), detail);
 }
 
 TEST(UT_GreeterPasswordChange, RespondsOnlyToSecretPromptsAfterSave)
