@@ -377,6 +377,52 @@ TEST(UT_GreeterPasswordChange, RejectsUnsupportedAndMismatchedPasswordsBeforeRes
     EXPECT_EQ(responses.count(), 0);
 }
 
+TEST(UT_GreeterPasswordChange, DomainAccountDefersPolicyUntilOldPasswordIsVisible)
+{
+    GreeterPasswordChange change;
+    QSignalSpy forms(&change, &GreeterPasswordChange::formChanged);
+    change.start("old", {}, false, true);
+    EXPECT_FALSE(change.currentRequired());
+    change.submit({}, "old", "old", {});
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(change.busy());
+    EXPECT_EQ(forms.last()[2].toString(), QString());
+
+    GreeterPasswordChange unsupported;
+    QSignalSpy unsupportedForms(&unsupported, &GreeterPasswordChange::formChanged);
+    unsupported.start("old", {}, false, true);
+    unsupported.submit({}, QString::fromUtf8("新密码🙂"), QString::fromUtf8("新密码🙂"), {});
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(unsupported.busy());
+    EXPECT_EQ(unsupportedForms.last()[2].toString(), QString());
+}
+
+TEST(UT_GreeterPasswordChange, DomainAccountDefersSamePasswordToPam)
+{
+    GreeterPasswordChange change;
+    QSignalSpy forms(&change, &GreeterPasswordChange::formChanged);
+    change.start({}, {}, false, true);
+    EXPECT_TRUE(change.currentRequired());
+    const auto formCount = forms.count();
+    change.submit("old", "old", "old", {});
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(change.busy());
+    ASSERT_EQ(forms.count(), formCount + 1);
+    EXPECT_EQ(forms.last()[2].toString(), QString());
+}
+
+TEST(UT_GreeterPasswordChange, LocalAccountStillChecksSamePasswordWhenOldFieldIsHidden)
+{
+    GreeterPasswordChange change;
+    QSignalSpy forms(&change, &GreeterPasswordChange::formChanged);
+    change.start("old");
+    EXPECT_FALSE(change.currentRequired());
+    change.submit({}, "old", "old", {});
+    QCoreApplication::processEvents();
+    EXPECT_FALSE(change.busy());
+    EXPECT_EQ(forms.last()[2].toString(), GreeterPasswordChange::tr("New password must differ from the current password"));
+}
+
 TEST(UT_GreeterPasswordChange, BusySubmissionIsIgnoredAndBackendTextCannotRevealSecrets)
 {
     GreeterPasswordChange change;

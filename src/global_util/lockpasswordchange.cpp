@@ -151,7 +151,7 @@ int LockPasswordChange::checkAccountExpiry(const QString &accountPath)
 
 void LockPasswordChange::begin(const QString &account, const QString &oldPassword,
                                bool alreadyExpired, bool skipCurrentPassword, bool passwordless,
-                               const QString &accountPath)
+                               const QString &accountPath, bool domainAccount)
 {
     if (isActive() || account.isEmpty()) {
         return;
@@ -159,6 +159,7 @@ void LockPasswordChange::begin(const QString &account, const QString &oldPasswor
     m_account = account;
     m_oldPassword = !passwordless && validPassword(oldPassword) ? oldPassword : QString();
     m_passwordless = passwordless;
+    m_domainAccount = domainAccount;
     m_skipCurrentPassword = skipCurrentPassword || passwordless;
     m_stage = CheckingExpiry;
     ++m_generation;
@@ -308,13 +309,13 @@ void LockPasswordChange::submitPasswords(const QString &currentPassword, const Q
 
 bool LockPasswordChange::validateNewPassword(const QString &password, const QString &oldPassword)
 {
-    if (std::any_of(password.cbegin(), password.cend(), [](QChar character) {
+    if (!m_domainAccount && std::any_of(password.cbegin(), password.cend(), [](QChar character) {
             return character.unicode() < 0x20 || character.unicode() > 0x7e;
         })) {
         showPrompt(tr("Use English letters, numbers, half-width symbols and spaces for the new password."));
         return false;
     }
-    if (password == oldPassword) {
+    if (!m_domainAccount && password == oldPassword) {
         showPrompt(tr("New password must differ from the current password"));
         return false;
     }
@@ -392,7 +393,8 @@ void LockPasswordChange::startProcess()
             // A failed current-password check also needs a chance to correct the old password.
             m_oldPassword.clear();
 #ifdef ENABLE_DSS_SNIPE
-            const auto error = PamTranslator::instance()->trans(output, true);
+            const auto error = m_domainAccount
+                ? PamTranslator::instance()->trans(output, true) : output;
 #else
             const auto &error = output;
 #endif

@@ -1032,7 +1032,8 @@ void GreeterWorker::showMessage(const QString &text, const QLightDM::Greeter::Me
         if (!ensurePasswordChangeAllowed())
             return;
 #ifdef ENABLE_DSS_SNIPE
-        const auto message = PamTranslator::instance()->trans(text, true);
+        const auto message = m_passwordChange->domainAccount()
+            ? PamTranslator::instance()->trans(text, true) : text;
         m_passwordChange->message(type == QLightDM::Greeter::MessageTypeError, message);
 #else
         m_passwordChange->message(type == QLightDM::Greeter::MessageTypeError);
@@ -1087,7 +1088,8 @@ void GreeterWorker::handleAuthenticationComplete(bool result, const QString &acc
             m_password.fill(QChar(0));
             m_password.clear();
             m_authenticationLocale = m_model->currentUser()->locale();
-            m_passwordChange->start({}, m_authenticationLocale, !m_model->currentUser()->isPasswordValid());
+            m_passwordChange->start({}, m_authenticationLocale, !m_model->currentUser()->isPasswordValid(),
+                                    m_model->currentUser()->isDomainUser());
             emit m_model->lockPasswordChangeForm(m_passwordChange->currentRequired(), false, false,
                 errorDetail.isEmpty() ? tr("Password change failed. Please try again.") : errorDetail);
             m_greeter->authenticate(m_account);
@@ -1481,7 +1483,8 @@ void GreeterWorker::changePasswd()
     m_model->setCurrentModeState(SessionBaseModel::PasswordMode);
     emit m_model->greeterPasswordChangePageChanged();
     m_passwordChange->start(m_passwordVerified ? m_password : QString(), authenticationLocale(),
-                            !m_model->currentUser()->isPasswordValid());
+                            !m_model->currentUser()->isPasswordValid(),
+                            m_model->currentUser()->isDomainUser());
     while (m_passwordChange->active() && !m_unansweredGreeterPrompts.isEmpty()) {
         const auto prompt = m_unansweredGreeterPrompts.dequeue();
         m_passwordChange->prompt(prompt.first, prompt.second == QLightDM::Greeter::PromptTypeSecret);

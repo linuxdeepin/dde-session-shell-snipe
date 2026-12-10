@@ -501,6 +501,12 @@ public:
     QString path() const override { return QString(DSS_DBUS::accountsUserPath).arg(uid()); }
 };
 
+class DomainLockTestUser : public ValidLockTestUser
+{
+public:
+    DomainLockTestUser() { m_groups << QStringLiteral("domain"); }
+};
+
 class AccountExpiryTestService : public QDBusVirtualObject
 {
 public:
@@ -2215,6 +2221,67 @@ TEST_F(UT_LockPasswordGate, EagleFrontCheckFollowsHostPolicyAndCanBeDisabledBefo
     ASSERT_EQ(requests.count(), 1);
     EXPECT_EQ(requests.last()[3].toString(), QStringLiteral("optional"));
     EXPECT_EQ(worker->m_passwordChange->m_process, nullptr);
+}
+
+TEST_F(UT_LockPasswordChange, DomainAccountDefersSamePasswordToPam)
+{
+    LockPasswordChange deferred;
+    QSignalSpy deferredPrompts(&deferred, &LockPasswordChange::promptChanged);
+    deferred.begin(QStringLiteral("test-domain-user"), QStringLiteral("old"), true, false, false, {}, true);
+    ASSERT_TRUE(wait([&] { return deferredPrompts.count() == 2; }));
+    const auto deferredCount = deferredPrompts.count();
+    deferred.submit(QStringLiteral("old"));
+    ASSERT_EQ(deferredPrompts.count(), deferredCount + 1);
+    EXPECT_EQ(deferredPrompts.last()[0].toString(), QStringLiteral("Confirm the new password."));
+    EXPECT_TRUE(deferredPrompts.last()[1].toString().isEmpty());
+
+    LockPasswordChange retried(nullptr, {}, program("exit 0\n"));
+    QSignalSpy retriedPrompts(&retried, &LockPasswordChange::promptChanged);
+    QSignalSpy retriedFinished(&retried, &LockPasswordChange::completed);
+    retried.begin(QStringLiteral("test-domain-user"), {}, true, false, false, {}, true);
+    ASSERT_TRUE(wait([&] { return retriedPrompts.count() == 2; }));
+    const auto retriedCount = retriedPrompts.count();
+    retried.submitPasswords(QStringLiteral("old"), QStringLiteral("old"), QStringLiteral("old"), {});
+    EXPECT_GT(retriedPrompts.count(), retriedCount);
+    EXPECT_TRUE(retriedPrompts.last()[1].toString().isEmpty());
+    ASSERT_TRUE(wait([&] { return retriedFinished.count() == 1; }));
+    EXPECT_TRUE(retriedFinished[0][0].toBool());
+}
+
+TEST_F(UT_LockPasswordChange, DomainAccountDefersUnsupportedCharactersToPam)
+{
+    LockPasswordChange deferred;
+    QSignalSpy deferredPrompts(&deferred, &LockPasswordChange::promptChanged);
+    deferred.begin(QStringLiteral("test-domain-user"), QStringLiteral("old"), true, false, false, {}, true);
+    ASSERT_TRUE(wait([&] { return deferredPrompts.count() == 2; }));
+    const auto deferredCount = deferredPrompts.count();
+    deferred.submit(QString::fromUtf8(u8"新密码🙂"));
+    ASSERT_EQ(deferredPrompts.count(), deferredCount + 1);
+    EXPECT_EQ(deferredPrompts.last()[0].toString(), QStringLiteral("Confirm the new password."));
+    EXPECT_TRUE(deferredPrompts.last()[1].toString().isEmpty());
+
+    LockPasswordChange local;
+    QSignalSpy localPrompts(&local, &LockPasswordChange::promptChanged);
+    local.begin(QStringLiteral("test-local-user"), QStringLiteral("old"), true, false, false);
+    ASSERT_TRUE(wait([&] { return localPrompts.count() == 2; }));
+    local.submit(QString::fromUtf8(u8"新密码🙂"));
+    EXPECT_FALSE(localPrompts.last()[1].toString().isEmpty());
+}
+
+TEST_F(UT_LockPasswordGate, DomainAccountDefersSamePasswordOnTheNewFieldToPam)
+{
+    LockPasswordChangeWidget page;
+    page.setUser(std::make_shared<DomainLockTestUser>());
+    page.setState(true, false, false, {});
+    page.setFixedWidth(360);
+    page.show();
+    QSignalSpy requests(&page, &LockPasswordChangeWidget::requestChangePassword);
+    page.m_current->setText(QStringLiteral("old"));
+    page.m_password->setText(QStringLiteral("old"));
+    page.m_confirmation->setText(QStringLiteral("old"));
+    QTest::mouseClick(page.m_submit, Qt::LeftButton);
+    EXPECT_EQ(requests.count(), 1);
+    EXPECT_FALSE(page.m_password->isAlert());
 }
 
 TEST_F(UT_LockPasswordGate, EaglePasswordControlsProtectInputAndClearVisiblePasswordOnBusy)

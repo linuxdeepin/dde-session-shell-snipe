@@ -17,11 +17,13 @@ public:
     bool active() const { return m_active; }
     bool busy() const { return m_busy; }
     bool currentRequired() const { return m_currentRequired; }
+    bool domainAccount() const { return m_domainAccount; }
     static bool isReplacementPrompt(const QString &text, const QString &locale = {});
     static bool isExpiryMessage(const QString &text);
     // Passwordless accounts have a valid empty credential, rather than a
     // missing cached password. Do not infer this from current.isEmpty().
-    void start(const QString &current = {}, const QString &locale = {}, bool passwordless = false);
+    void start(const QString &current = {}, const QString &locale = {}, bool passwordless = false,
+               bool domainAccount = false);
     // Collect a complete PAM batch and respond on the next event turn.
     void prompt(const QString &text, bool secret);
     void message(bool error, const QString &translatedError = {});
@@ -48,6 +50,7 @@ private:
     void clearSecrets();
     bool m_currentRequired = true;
     bool m_passwordless = false;
+    bool m_domainAccount = false;
     bool m_active = false;
     bool m_busy = false;
     bool m_submitted = false;

@@ -69,4 +69,5 @@ private:
     bool m_currentRequired = false;
     bool m_busy = false;
     bool m_localSecurityCheck = true;
+    bool m_domainAccount = false;
 };
