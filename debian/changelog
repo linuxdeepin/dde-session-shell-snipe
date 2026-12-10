@@ -1,3 +1,11 @@
+dde-session-shell (6.0.71.1003+pajil) unstable; urgency=medium
+
+  * fix: Preserve greeter password change error details
+  * fix: Defer domain password policy to PAM
+  * fix: Retry domain password change with direct PAM
+
+ -- chenyuanbo <chenyuanbo@uniontech.com>  Thu, 10 Dec 2026 21:28:00 +0800
+
 dde-session-shell (6.0.71.1002+pajil) unstable; urgency=medium
 
   * fix: localize expired AD password change errors
