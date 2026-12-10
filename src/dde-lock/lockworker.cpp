@@ -1335,7 +1335,7 @@ void LockWorker::checkPasswordBeforeUnlock()
                                  ? user->path() : QString();
     m_passwordChange->begin(user->name(), m_passwordChangeToken,
                             user->expiredState() == User::ExpiredAlready, getuid() == 0,
-                            !user->isPasswordValid(), accountPath);
+                            !user->isPasswordValid(), accountPath, user->isDomainUser());
     m_passwordChangeToken.clear();
 }
 

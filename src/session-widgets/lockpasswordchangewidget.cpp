@@ -191,6 +191,7 @@ void LockPasswordChangeWidget::setUser(const std::shared_ptr<User> &user)
     }
     m_accountName = user->name();
     m_fullName = user->fullName();
+    m_domainAccount = user->isDomainUser();
     m_avatar->setIcon(user->avatar());
     m_userName->updateUserName(user->name());
     m_userName->updateFullName(user->displayName());
@@ -238,7 +239,7 @@ void LockPasswordChangeWidget::setState(bool currentRequired, bool checkingOnly,
 
 QString LockPasswordChangeWidget::localPasswordError(const QString &password) const
 {
-    if (!m_localSecurityCheck) {
+    if (!m_localSecurityCheck || m_domainAccount) {
         return {};
     }
     for (const auto &account : {m_fullName, m_accountName}) {
@@ -298,7 +299,7 @@ bool LockPasswordChangeWidget::validateInputs()
         showFieldError(m_confirmation, tr("The two password inputs are inconsistent."));
         return false;
     }
-    if (m_currentRequired && m_current->text() == m_password->text()) {
+    if (!m_domainAccount && m_currentRequired && m_current->text() == m_password->text()) {
         showFieldError(m_password, tr("New password must differ from the current password"));
         return false;
     }

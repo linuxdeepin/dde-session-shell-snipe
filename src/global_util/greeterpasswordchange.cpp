@@ -200,7 +200,8 @@ bool GreeterPasswordChange::isExpiryMessage(const QString &text)
         || message.contains(QStringLiteral("密码已过期")) || message.contains(QStringLiteral("口令已过期"));
 }
 
-void GreeterPasswordChange::start(const QString &current, const QString &locale, bool passwordless)
+void GreeterPasswordChange::start(const QString &current, const QString &locale, bool passwordless,
+                                 bool domainAccount)
 {
     if (m_active)
         return;
@@ -208,6 +209,7 @@ void GreeterPasswordChange::start(const QString &current, const QString &locale,
     m_locale = locale;
     m_active = true;
     m_passwordless = passwordless;
+    m_domainAccount = domainAccount;
     m_current = passwordless ? QString() : current;
     m_currentRequired = !passwordless && m_current.isEmpty();
     m_idleTimer.start();
@@ -270,9 +272,9 @@ void GreeterPasswordChange::submit(const QString &current, const QString &passwo
         error = tr("Password cannot be empty");
     else if (password != confirmation)
         error = tr("The two password inputs are inconsistent.");
-    else if (password == oldPassword)
+    else if (!m_domainAccount && password == oldPassword)
         error = tr("New password must differ from the current password");
-    else if (std::any_of(password.cbegin(), password.cend(), [](QChar c) {
+    else if (!m_domainAccount && std::any_of(password.cbegin(), password.cend(), [](QChar c) {
                  return c.unicode() < 0x20 || c.unicode() > 0x7e;
              }))
         error = tr("Use English letters, numbers, half-width symbols and spaces for the new password.");
@@ -396,6 +398,7 @@ void GreeterPasswordChange::reset()
     m_active = m_busy = m_submitted = m_confirmationSent = m_replacementSent = m_currentErrorReceived = m_errorReceived = false;
     m_currentRequired = true;
     m_passwordless = false;
+    m_domainAccount = false;
     m_pending.clear();
     m_expected = Input::Current;
     clearSecrets();
