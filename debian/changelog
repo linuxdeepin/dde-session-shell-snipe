@@ -1,3 +1,23 @@
+dde-session-shell (6.3.0) unstable; urgency=medium
+
+  * sync: from linuxdeepin/dde-session-shell
+  * sync: from linuxdeepin/dde-session-shell
+  * sync: from linuxdeepin/dde-session-shell
+  * fix: declare password change build dependencies
+  * sync: from linuxdeepin/dde-session-shell
+  * chore: Sync by
+    https://github.com/linuxdeepin/.github/commit/88d36aea6c90c8d1de4d42
+    c68aebbf72bcb80b1c
+  * sync: from linuxdeepin/dde-session-shell
+  * chore: Sync release-line guard template
+  * sync: from linuxdeepin/dde-session-shell
+  * sync: from linuxdeepin/dde-session-shell
+  * sync: from linuxdeepin/dde-session-shell
+  * sync: from linuxdeepin/dde-session-shell
+  * sync: from linuxdeepin/dde-session-shell
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Thu, 10 Dec 2026 17:30:55 +0800
+
 dde-session-shell (6.0.71) unstable; urgency=medium
 
   * sync: from linuxdeepin/dde-session-shell
