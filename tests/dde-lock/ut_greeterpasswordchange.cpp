@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "greeterpasswordchange.h"
+#include "pamtranslator.h"
 #include "../gettext_test_catalog.h"
 #include <QDataStream>
 #include <QCoreApplication>
@@ -1078,4 +1079,111 @@ TEST(UT_GreeterPasswordChange, MalformedAuthenticationLocaleCatalogNeverReceives
     ASSERT_TRUE(oversized.resize(32 * 1024 * 1024));
     oversized.close();
     EXPECT_FALSE(GreeterPasswordChange::isReplacementPrompt("Geben Sie ein neues Passwort ein: ", "de_DE.UTF-8"));
+}
+
+TEST(UT_GreeterPasswordChange, ClassifiesPromptsForDirectPam)
+{
+    using Role = GreeterPasswordChange::Input;
+    EXPECT_EQ(GreeterPasswordChange::classifyPrompt("Password:", {}), Role::Current);
+    EXPECT_EQ(GreeterPasswordChange::classifyPrompt("Current password:", {}), Role::Current);
+    EXPECT_EQ(GreeterPasswordChange::classifyPrompt("New password:", {}), Role::New);
+    EXPECT_EQ(GreeterPasswordChange::classifyPrompt("Retype new password:", {}), Role::Confirmation);
+    EXPECT_EQ(GreeterPasswordChange::classifyPrompt("Verification code:", {}), Role::None);
+}
+
+TEST(UT_GreeterPasswordChange, RetainsVerifiedCurrentForDirectRetry)
+{
+    GreeterPasswordChange change;
+    QSignalSpy forms(&change, &GreeterPasswordChange::formChanged);
+    change.start("old");
+    change.submit({}, "badSecret!", "badSecret!", "hint");
+    QCoreApplication::processEvents();
+    EXPECT_TRUE(change.busy());
+    change.retry("old", "policy rejected");
+    EXPECT_TRUE(change.active());
+    EXPECT_FALSE(change.currentRequired());
+    EXPECT_FALSE(change.busy());
+    ASSERT_FALSE(forms.isEmpty());
+    EXPECT_EQ(forms.last()[2].toString(), QStringLiteral("policy rejected"));
+}
+
+TEST(UT_GreeterPasswordChange, EmitsCredentialsReadyAfterValidation)
+{
+    GreeterPasswordChange change;
+    QSignalSpy ready(&change, &GreeterPasswordChange::credentialsReady);
+    change.start("old");
+    change.submit({}, "newSecret!", "newSecret!", "hint");
+    QCoreApplication::processEvents();
+    ASSERT_EQ(ready.count(), 1);
+    EXPECT_EQ(ready[0][0].toString(), QStringLiteral("old"));
+    EXPECT_EQ(ready[0][1].toString(), QStringLiteral("newSecret!"));
+    EXPECT_EQ(ready[0][2].toString(), QStringLiteral("hint"));
+}
+
+TEST(UT_GreeterPasswordChange, FailureBeforeReplacementPreservesTranslatedDetail)
+{
+    GreeterPasswordChange change;
+    change.start("old");
+    change.submit("old", "newSecret!", "newSecret!", {});
+    QCoreApplication::processEvents();
+    change.message(true, QStringLiteral("密码未修改成功的可能原因：新密码不符合复杂度要求"));
+    EXPECT_FALSE(change.finish(false));
+    EXPECT_EQ(change.takeErrorDetail(),
+              QStringLiteral("密码未修改成功的可能原因：新密码不符合复杂度要求"));
+}
+
+TEST(UT_GreeterPasswordChange, PamTranslatorFallbackNeverReturnsRawUnknownText)
+{
+    const auto fallback = QStringLiteral("Password change failed. Please try again.");
+    const auto raw = QStringLiteral("raw backend text containing secret1234");
+
+    EXPECT_EQ(PamTranslator::instance()->trans(raw, false, fallback), fallback);
+
+    const auto forced = PamTranslator::instance()->trans(raw, true, fallback);
+    EXPECT_NE(forced, raw);
+    EXPECT_FALSE(forced.contains(QStringLiteral("secret1234")));
+}
+
+TEST(UT_GreeterPasswordChange, InfoBeforeReplacementIsNotFailureDetail)
+{
+    GreeterPasswordChange change;
+    change.start("old");
+    change.submit("old", "newSecret!", "newSecret!", {});
+    QCoreApplication::processEvents();
+    change.message(false, QStringLiteral("密码已过期。立即更改密码。"));
+    EXPECT_FALSE(change.finish(false));
+    EXPECT_TRUE(change.takeErrorDetail().isEmpty());
+}
+
+TEST(UT_GreeterPasswordChange, InfoAfterReplacementIsUsedOnFailure)
+{
+    GreeterPasswordChange change;
+    QSignalSpy responses(&change, &GreeterPasswordChange::respond);
+    change.start("old");
+    change.submit("old", "newSecret!", "newSecret!", {});
+    change.prompt("New password:", true);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return responses.count() == 1; }));
+
+    // No keyword matching: any non-empty PAM info after the replacement is a
+    // candidate detail, and is used only when the change finally fails.
+    const QString detail = QStringLiteral("服务器返回：这次改密被拒绝");
+    change.message(false, detail);
+    EXPECT_FALSE(change.finish(false));
+    EXPECT_EQ(change.takeErrorDetail(), detail);
+}
+
+TEST(UT_GreeterPasswordChange, InfoAfterReplacementIsIgnoredOnSuccess)
+{
+    GreeterPasswordChange change;
+    QSignalSpy responses(&change, &GreeterPasswordChange::respond);
+    change.start("old");
+    change.submit("old", "newSecret!", "newSecret!", {});
+    change.prompt("New password:", true);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return responses.count() == 1; }));
+    change.prompt("Retype new password:", true);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return responses.count() == 2; }));
+
+    change.message(false, QStringLiteral("服务器提示：密码已更新"));
+    EXPECT_TRUE(change.finish(true));
+    EXPECT_TRUE(change.takeErrorDetail().isEmpty());
 }

@@ -26,10 +26,11 @@ PamTranslator::PamTranslator(QObject *parent)
     m_ADomainErrorDetailMap = getLocalXmlTranslations();
 }
 
-QString PamTranslator::trans(const QString &errorTxt, bool force)
+QString PamTranslator::trans(const QString &errorTxt, bool force,
+                             const QString &emptyMapFallback)
 {
     if (m_ADomainErrorDetailMap.isEmpty()) {
-        return errorTxt;
+        return emptyMapFallback.isEmpty() ? errorTxt : emptyMapFallback;
     }
 
     QString content = getTranslation(errorTxt);
@@ -38,6 +39,10 @@ QString PamTranslator::trans(const QString &errorTxt, bool force)
     if (force && !m_ADomainErrorDetailMap.values().contains(content)) {
         content = getTranslation("complexity constraints");
         qInfo() << Q_FUNC_INFO << " Content lost in detailMap : " << content;
+    } else if (!force && content == errorTxt && !emptyMapFallback.isEmpty()) {
+        // Unknown PAM text may contain credentials. Never return the raw text
+        // when the caller supplied a safe fallback.
+        content = emptyMapFallback;
     }
 
     return content;

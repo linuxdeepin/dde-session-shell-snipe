@@ -179,7 +179,8 @@ GreeterPasswordChange::Input GreeterPasswordChange::classifyPrompt(const QString
         return Input::New;
     if (matches({"Password: ", "Current password: ", "Old password: ",
                  "(current) UNIX password: ", "Current UNIX password: ",
-                 "密码：", "口令：", "当前密码：", "当前口令：", "旧密码：", "旧口令："})
+                 "密码：", "口令：", "当前密码：", "当前口令：", "旧密码：", "旧口令：",
+                 "请输入密码：", "请输入口令："})
         || matches({"Current %s password: "}, "Linux-PAM", "UNIX")
         || matches({"Password: ", "Current Password: "}, "sssd")
         || matches({"(current) NT password: ", "（当前）NT 密码："}, "pam_winbind"))
@@ -242,13 +243,25 @@ void GreeterPasswordChange::prompt(const QString &text, bool secret)
 
 void GreeterPasswordChange::message(bool error, const QString &translatedError)
 {
-    if (!m_active || !m_submitted || !error)
+    if (!m_active || !m_submitted)
         return;
+
+    if (!error) {
+        // pam_sss can report the real change failure as PAM_TEXT_INFO. Keep the
+        // latest non-empty info as a candidate, but only after the replacement
+        // was sent; the "password expired" notice arrives before that. The
+        // candidate is used by finish(false) and ignored when the change passes.
+        if (m_replacementSent && !translatedError.isEmpty()) {
+            m_errorDetail = translatedError;
+        }
+        return;
+    }
+
+    if (!translatedError.isEmpty())
+        m_errorDetail = translatedError;
+
     if (m_replacementSent) {
         m_errorReceived = true;
-        // PAM reports at most one error per attempt; keep the newest reason.
-        if (!translatedError.isEmpty())
-            m_errorDetail = translatedError;
         emit formChanged(currentRequired(), m_busy, m_errorDetail.isEmpty()
                              ? tr("Password change failed. Please try again.") : m_errorDetail);
     } else if (m_expected == Input::New) {
@@ -256,8 +269,6 @@ void GreeterPasswordChange::message(bool error, const QString &translatedError)
         // Advancing to New confirms that authentication passed; asking Current
         // again means the old credential was rejected and must not be replayed.
         m_currentErrorReceived = true;
-        if (!translatedError.isEmpty())
-            m_errorDetail = translatedError;
     }
 }
 
@@ -293,6 +304,7 @@ void GreeterPasswordChange::submit(const QString &current, const QString &passwo
     m_idleTimer.stop();
     m_operationTimer.start();
     emit formChanged(currentRequired(), true, {});
+    emit credentialsReady(m_current, m_password, m_hint);
     if (m_active && m_submitted && !m_pending.isEmpty())
         m_promptTimer.start();
 }
@@ -414,6 +426,22 @@ void GreeterPasswordChange::cancel()
         return;
     reset();
     emit canceled();
+}
+
+void GreeterPasswordChange::retry(const QString &current, const QString &error,
+                                  bool passwordless, bool domainAccount, const QString &locale)
+{
+    reset();
+    m_locale = locale;
+    m_active = true;
+    m_passwordless = passwordless;
+    m_domainAccount = domainAccount;
+    m_current = passwordless ? QString() : current;
+    m_currentRequired = !passwordless && m_current.isEmpty();
+    m_errorDetail = error;
+    m_idleTimer.start();
+    emit formChanged(currentRequired(), false,
+                     m_errorDetail.isEmpty() ? tr("Password change failed. Please try again.") : m_errorDetail);
 }
 
 bool GreeterPasswordChange::finish(bool authenticated)
