@@ -77,12 +77,21 @@ GreeterWorker::GreeterWorker(SessionBaseModel *const model, QObject *parent)
     connect(m_passwordChange, &GreeterPasswordChange::inputsCleared,
             m_model, &SessionBaseModel::lockPasswordChangeInputsCleared);
     connect(m_passwordChange, &GreeterPasswordChange::respond, this, [this](const QString &password) {
+        if (m_passwordChangeBackend == PasswordChangeBackend::DirectPam)
+            return;
         if (!m_discardGreeterCompletion && m_model->greeterPasswordChangeActive()
             && ensurePasswordChangeAllowed()
             && m_greeter->inAuthentication() && m_greeter->authenticationUser() == m_account)
             respondToGreeter(password);
     });
     connect(m_passwordChange, &GreeterPasswordChange::canceled, this, &GreeterWorker::cancelPasswordChange);
+    connect(m_passwordChange, &GreeterPasswordChange::credentialsReady, this,
+            [this](const QString &current, const QString &password, const QString &hint) {
+                if (m_passwordChangeBackend == PasswordChangeBackend::DirectPam)
+                    startDirectPasswordChange(current, password, hint);
+            });
+    connect(&m_passwordUpdater, &PasswordUpdater::finished, this,
+            &GreeterWorker::onPasswordUpdateFinished);
 
     initConnections();
     initData();
@@ -346,6 +355,8 @@ void GreeterWorker::initConnections()
         } else {
             if (m_passwordChange->active() || m_restartAfterCancel)
                 leavePasswordChange(false);
+            if (m_autoRespondLoginPassword || !m_pendingLoginPassword.isEmpty())
+                resetPasswordUpdateState();
             m_resetSessionTimer->stop();
         }
     });
@@ -644,6 +655,9 @@ void GreeterWorker::switchToUser(std::shared_ptr<User> user)
             << ", to:" << user->name()
             << ", user id:" << user->uid()
             << ", is login:" << user->isLogin();
+    if (user->name() != m_account
+        && (m_autoRespondLoginPassword || !m_pendingLoginPassword.isEmpty()))
+        resetPasswordUpdateState();
     endAuthentication(m_account, AT_All);
 
     if (user->uid() == INT_MAX) {
@@ -668,6 +682,11 @@ void GreeterWorker::switchToUser(std::shared_ptr<User> user)
         prepareShutdownSound();
 #endif
     }
+}
+
+bool GreeterWorker::isDirectPasswordChange() const
+{
+    return m_passwordChangeBackend == PasswordChangeBackend::DirectPam;
 }
 
 bool GreeterWorker::isSecurityEnhanceOpen()
@@ -979,6 +998,29 @@ void GreeterWorker::showPrompt(const QString &text, const QLightDM::Greeter::Pro
 {
     if (m_discardGreeterCompletion)
         return;
+    if (m_autoRespondLoginPassword && type == QLightDM::Greeter::PromptTypeSecret
+        && m_greeter->authenticationUser() == m_account
+        && m_greeter->authenticationUser() == m_pendingLoginAccount) {
+        const auto role = GreeterPasswordChange::classifyPrompt(text, authenticationLocale());
+        if (role == GreeterPasswordChange::Input::Current) {
+            QString password = m_pendingLoginPassword;
+            m_pendingLoginPassword.clear();
+            m_pendingLoginAccount.clear();
+            m_autoRespondLoginPassword = false;
+            m_password.fill(QChar(0));
+            m_password.clear();
+            m_password = password;
+            password.fill(QChar(0));
+            password.clear();
+            m_passwordVerified = m_directPamPassword = true;
+            respondToGreeter(m_password);
+            return;
+        }
+        m_autoRespondLoginPassword = false;
+        m_pendingLoginPassword.fill(QChar(0));
+        m_pendingLoginPassword.clear();
+        m_pendingLoginAccount.clear();
+    }
     if (m_passwordChange->active()) {
         if (!ensurePasswordChangeAllowed())
             return;
@@ -1032,8 +1074,9 @@ void GreeterWorker::showMessage(const QString &text, const QLightDM::Greeter::Me
         if (!ensurePasswordChangeAllowed())
             return;
 #ifdef ENABLE_DSS_SNIPE
-        const auto message = m_passwordChange->domainAccount()
-            ? PamTranslator::instance()->trans(text, true) : text;
+        const auto message = PamTranslator::instance()->trans(
+            text, m_passwordChange->domainAccount(),
+            tr("Password change failed. Please try again."));
         m_passwordChange->message(type == QLightDM::Greeter::MessageTypeError, message);
 #else
         m_passwordChange->message(type == QLightDM::Greeter::MessageTypeError);
@@ -1073,10 +1116,21 @@ void GreeterWorker::handleAuthenticationComplete(bool result, const QString &acc
     if (!m_model->currentUser() || account != m_model->currentUser()->name()
         || m_model->isBlackMode())
         return;
+    if (m_autoRespondLoginPassword) {
+        m_autoRespondLoginPassword = false;
+        m_pendingLoginPassword.fill(QChar(0));
+        m_pendingLoginPassword.clear();
+        m_pendingLoginAccount.clear();
+    }
     m_unansweredGreeterPrompts.clear();
     if (m_passwordChange->active()) {
         if (!ensurePasswordChangeAllowed())
             return;
+        const bool passwordless = m_passwordChange->passwordless();
+        const bool domainAccount = m_passwordChange->domainAccount();
+        const QString changeLocale = authenticationLocale();
+        const QString submittedCurrent = m_passwordChange->currentSecret();
+        const bool currentRejected = m_passwordChange->currentRejected();
         const bool changed = m_passwordChange->finish(result);
         const QString hint = m_passwordChange->takeHint();
         const QString errorDetail = m_passwordChange->takeErrorDetail();
@@ -1088,31 +1142,37 @@ void GreeterWorker::handleAuthenticationComplete(bool result, const QString &acc
             m_password.fill(QChar(0));
             m_password.clear();
             m_authenticationLocale = m_model->currentUser()->locale();
-            m_passwordChange->start({}, m_authenticationLocale, !m_model->currentUser()->isPasswordValid(),
-                                    m_model->currentUser()->isDomainUser());
-            emit m_model->lockPasswordChangeForm(m_passwordChange->currentRequired(), false, false,
-                errorDetail.isEmpty() ? tr("Password change failed. Please try again.") : errorDetail);
-            m_greeter->authenticate(m_account);
+            const auto error = errorDetail.isEmpty()
+                ? tr("Password change failed. Please try again.") : errorDetail;
+            const auto current = currentRejected ? QString() : submittedCurrent;
+            const bool domain = m_model->currentUser()->isDomainUser();
+            m_passwordChangeBackend = domain ? PasswordChangeBackend::DirectPam
+                                             : PasswordChangeBackend::Lightdm;
+            m_passwordChange->retry(current, error, passwordless, domainAccount, changeLocale);
+            if (!domain) {
+                // Local shadow users re-enter pam_chauthtok on a new LightDM
+                // sequence; sssd is not involved.
+                m_greeter->authenticate(m_account);
+            }
             return;
         }
-        restorePasswordChangeUI();
-        if (changed && m_model->currentUser()) {
-            m_model->currentUser()->updatePasswordExpiredInfo();
-            // An empty optional hint clears the old public hint too.
-            const auto user = m_model->currentUser();
-            if (user->path().startsWith(QLatin1Char('/'))) {
-                auto request = QDBusMessage::createMethodCall(DSS_DBUS::accountsService, user->path(),
-                    DSS_DBUS::accountsUserInterface, QStringLiteral("SetPasswordHint"));
-                request << hint;
-                auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(request, 5000), this);
-                connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher] {
-                    const QDBusPendingReply<> reply = *watcher;
-                    if (reply.isError())
-                        qCWarning(DDE_SHELL) << "Saving the password hint failed:" << reply.error().name();
-                    watcher->deleteLater();
-                });
-            }
+        if (!changed) {
+            // PAM authenticated the old credential but never sent a
+            // replacement, so this must not be treated as a completed change.
+            blockIncompletePasswordChange(submittedCurrent,
+                passwordless, domainAccount, changeLocale);
+            return;
         }
+        m_requirePasswordChange = false;
+        restorePasswordChangeUI();
+        finishPasswordChangeSuccess(hint);
+    } else if (result && m_requirePasswordChange) {
+        // A plain authentication completed while the account still requires a
+        // password change. Never start a session in this state.
+        blockIncompletePasswordChange({},
+            !m_model->currentUser()->isPasswordValid(),
+            m_model->currentUser()->isDomainUser(), authenticationLocale());
+        return;
     }
     qCInfo(DDE_SHELL) << "Authentication result:" << result << ", retry auth" << m_retryAuth;
 
@@ -1335,6 +1395,8 @@ void GreeterWorker::onCurrentUserChanged(const std::shared_ptr<User> &user)
     m_unansweredGreeterPrompts.clear();
     if (m_model->greeterPasswordChangeActive() || m_restartAfterCancel)
         leavePasswordChange(false);
+    if (m_autoRespondLoginPassword || !m_pendingLoginPassword.isEmpty())
+        resetPasswordUpdateState();
     m_authenticationLocale.clear();
     m_password.fill(QChar(0));
     m_password.clear();
@@ -1475,6 +1537,8 @@ void GreeterWorker::changePasswd()
     m_savedAuthAccount = m_account;
     m_savedAuthType = m_model->getAuthProperty().AuthType;
     m_savedMFA = m_model->getAuthProperty().MFAFlag;
+    resetPasswordUpdateState();
+    m_requirePasswordChange = true;
     // Guard synchronous factor/UI callbacks throughout the transition, before
     // the adapter is started and even after its cancel/reset has completed.
     m_model->setGreeterPasswordChangeActive(true);
@@ -1500,6 +1564,128 @@ void GreeterWorker::submitPasswordChange(const QString &current, const QString &
         m_passwordChange->submit(current, password, confirmation, hint);
 }
 
+quint64 GreeterWorker::startPasswordUpdate(const QString &current, const QString &password)
+{
+    return m_passwordUpdater.start(m_account, current, password, authenticationLocale());
+}
+
+void GreeterWorker::startDirectPasswordChange(const QString &current, const QString &password,
+                                              const QString &hint)
+{
+    if ((!m_passwordChange->passwordless() && current.isEmpty()) || password.isEmpty()
+        || m_discardGreeterCompletion || !m_model->currentUser()
+        || !m_model->greeterPasswordChangeActive()) {
+        return;
+    }
+
+    m_pendingChangeHint = hint;
+    m_pendingLoginPassword = password;
+    m_passwordUpdaterGeneration = startPasswordUpdate(current, password);
+    if (m_passwordUpdaterGeneration == 0) {
+        m_pendingLoginPassword.fill(QChar(0));
+        m_pendingLoginPassword.clear();
+        m_pendingChangeHint.clear();
+        m_passwordChange->retry(current, tr("Password change failed. Please try again."));
+    }
+}
+
+void GreeterWorker::onPasswordUpdateFinished(quint64 generation,
+                                             PasswordUpdater::Result result,
+                                             const QString &detail)
+{
+    if (generation != m_passwordUpdaterGeneration || m_discardGreeterCompletion
+        || !m_passwordChange->active() || m_passwordChangeBackend != PasswordChangeBackend::DirectPam)
+        return;
+
+    m_passwordUpdaterGeneration = 0;
+    if (result != PasswordUpdater::Result::Success) {
+        m_pendingLoginPassword.fill(QChar(0));
+        m_pendingLoginPassword.clear();
+        m_pendingChangeHint.clear();
+        const bool currentRejected =
+            result == PasswordUpdater::Result::CurrentPasswordRejected;
+        const QString current = currentRejected ? QString() : m_passwordChange->currentSecret();
+        QString displayDetail = detail;
+        const auto user = m_model->currentUser();
+        if (!displayDetail.isEmpty()) {
+            displayDetail = PamTranslator::instance()->trans(
+                displayDetail, user && user->isDomainUser(),
+                tr("Password change failed. Please try again."));
+        }
+        m_passwordChange->retry(current,
+            displayDetail.isEmpty() ? tr("Password change failed. Please try again.") : displayDetail);
+        return;
+    }
+
+    const QString hint = m_pendingChangeHint;
+    m_pendingChangeHint.clear();
+    QString password = m_pendingLoginPassword;
+    m_pendingLoginPassword.clear();
+    m_requirePasswordChange = false;
+    m_passwordChangeBackend = PasswordChangeBackend::Lightdm;
+    m_passwordChange->reset();
+    restorePasswordChangeUI();
+    emit m_model->greeterPasswordChangePageChanged();
+    finishPasswordChangeSuccess(hint);
+
+    // The LightDM transaction was already ended. Authenticate with the new
+    // credential so LightDM can start the session; the first Password prompt
+    // is answered automatically without showing the change form again.
+    m_password.fill(QChar(0));
+    m_password.clear();
+    m_pendingLoginPassword = password;
+    m_pendingLoginAccount = m_account;
+    password.fill(QChar(0));
+    password.clear();
+    m_autoRespondLoginPassword = true;
+    m_greeter->authenticate(m_account);
+}
+
+void GreeterWorker::finishPasswordChangeSuccess(const QString &hint)
+{
+    if (!m_model->currentUser())
+        return;
+
+    const auto user = m_model->currentUser();
+    user->updatePasswordExpiredInfo();
+    // A successful pam_chauthtok is authoritative even when the Accounts/DA
+    // cache lags behind for a domain account.
+    user->updatePasswordExpiredState(User::ExpiredNormal, -1);
+
+    if (user->path().startsWith(QLatin1Char('/'))) {
+        auto request = QDBusMessage::createMethodCall(DSS_DBUS::accountsService, user->path(),
+            DSS_DBUS::accountsUserInterface, QStringLiteral("SetPasswordHint"));
+        request << hint;
+        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(request, 5000), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this, [watcher] {
+            const QDBusPendingReply<> reply = *watcher;
+            if (reply.isError())
+                qCWarning(DDE_SHELL) << "Saving the password hint failed:" << reply.error().name();
+            watcher->deleteLater();
+        });
+    }
+}
+
+void GreeterWorker::blockIncompletePasswordChange(const QString &current,
+                                                  bool passwordless, bool domainAccount,
+                                                  const QString &locale)
+{
+    if (!m_model->currentUser())
+        return;
+
+    m_requirePasswordChange = true;
+    m_passwordChangeBackend = domainAccount ? PasswordChangeBackend::DirectPam
+                                            : PasswordChangeBackend::Lightdm;
+    m_passwordChange->retry(current, tr("Password change failed. Please try again."),
+                            passwordless, domainAccount, locale);
+    if (!domainAccount) {
+        // Local shadow users re-enter pam_chauthtok on a new LightDM sequence.
+        if (m_greeter->inAuthentication())
+            m_greeter->cancelAuthentication();
+        m_greeter->authenticate(m_account);
+    }
+}
+
 bool GreeterWorker::ensurePasswordChangeAllowed()
 {
     const auto user = m_model->currentUser();
@@ -1521,6 +1707,18 @@ void GreeterWorker::cancelPasswordChange()
         leavePasswordChange(true);
 }
 
+void GreeterWorker::resetPasswordUpdateState()
+{
+    m_passwordChangeBackend = PasswordChangeBackend::Lightdm;
+    m_passwordUpdater.abort();
+    m_passwordUpdaterGeneration = 0;
+    m_pendingLoginPassword.fill(QChar(0));
+    m_pendingLoginPassword.clear();
+    m_pendingLoginAccount.clear();
+    m_pendingChangeHint.clear();
+    m_autoRespondLoginPassword = false;
+}
+
 void GreeterWorker::leavePasswordChange(bool restart)
 {
     // Invalidate first: cancellation and page updates may invoke UI callbacks.
@@ -1528,6 +1726,8 @@ void GreeterWorker::leavePasswordChange(bool restart)
     m_discardGreeterCompletion = true;
     m_restartAfterCancel = restart;
     m_unansweredGreeterPrompts.clear();
+    resetPasswordUpdateState();
+    m_requirePasswordChange = false;
     if (m_greeter->inAuthentication())
         m_greeter->cancelAuthentication();
     m_passwordChange->reset();
@@ -1548,6 +1748,7 @@ void GreeterWorker::restorePasswordChangeUI()
     m_savedAuthAccount.clear();
     m_savedAuthType = AT_None;
     m_savedMFA = false;
+    m_passwordChangeBackend = PasswordChangeBackend::Lightdm;
     // A user switch must not apply the previous account's factor configuration.
     const auto user = m_model->currentUser();
     if (user && !account.isEmpty() && user->name() == account) {

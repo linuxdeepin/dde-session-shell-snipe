@@ -16,6 +16,7 @@
 #include <QDBusVirtualObject>
 #include <QMouseEvent>
 #include <QScopeGuard>
+#include <QStringList>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTemporaryDir>
@@ -150,7 +151,12 @@ private:
 class GreeterFormTestUser : public ADDomainUser
 {
 public:
-    explicit GreeterFormTestUser(uid_t uid) : ADDomainUser(uid) {}
+    explicit GreeterFormTestUser(uid_t uid) : ADDomainUser(uid)
+    {
+        // Test target is built with -fno-access-control; emulate the
+        // AccountsService "domain users" group without production changes.
+        m_groups = {QStringLiteral("domain users")};
+    }
     bool isUserValid() const override { return true; }
     QString path() const override { return accountPath; }
     QString accountPath;
@@ -255,6 +261,31 @@ public:
     bool allowed = true;
 };
 
+// Intercepts the direct PAM transaction so worker state transitions can be
+// exercised without touching the host PAM stack.
+class GreeterFormTestWorker : public GreeterWorker
+{
+public:
+    using GreeterWorker::GreeterWorker;
+
+    bool interceptPasswordUpdate = false;
+    int passwordUpdateStarts = 0;
+    QString updaterCurrent;
+    QString updaterPassword;
+    quint64 nextUpdateGeneration = 1;
+
+protected:
+    quint64 startPasswordUpdate(const QString &current, const QString &password) override
+    {
+        if (!interceptPasswordUpdate)
+            return GreeterWorker::startPasswordUpdate(current, password);
+        ++passwordUpdateStarts;
+        updaterCurrent = current;
+        updaterPassword = password;
+        return nextUpdateGeneration;
+    }
+};
+
 class UT_GreeterPasswordForm : public testing::Test
 {
 protected:
@@ -268,7 +299,7 @@ protected:
         auto user = std::make_shared<GreeterFormTestUser>(10042);
         user->setName(QStringLiteral("mock-domain-user"));
         user->setFullName(QStringLiteral("Mock User"));
-        worker = std::make_unique<GreeterWorker>(model.get());
+        worker = std::make_unique<GreeterFormTestWorker>(model.get());
         model->updateCurrentUser(user);
         worker->m_account = user->name();
         auto *helper = DConfigHelper::instance();
@@ -326,7 +357,7 @@ protected:
     QMap<QString, Dtk::Core::DConfig *> savedConfigs;
     std::unique_ptr<Dtk::Core::DConfig> policy;
     std::unique_ptr<SessionBaseModel> model;
-    std::unique_ptr<GreeterWorker> worker;
+    std::unique_ptr<GreeterFormTestWorker> worker;
     std::unique_ptr<LightdmTestDaemon> daemon;
 };
 
@@ -626,55 +657,254 @@ TEST_F(UT_GreeterPasswordForm, WinbindBatchBeforeSaveSendsEveryResponseInOrder)
     EXPECT_FALSE(model->greeterPasswordChangeActive());
 }
 
-TEST_F(UT_GreeterPasswordForm, FreshRetryExpiryNoticeDoesNotRequireAnotherSave)
+TEST_F(UT_GreeterPasswordForm, TerminalFailureDoesNotStartFreshLightdmSequence)
 {
     ASSERT_TRUE(connectLightdm());
     worker->changePasswd();
     const auto account = model->currentUser()->name();
     const auto originalSequence = daemon->sequence();
     ASSERT_TRUE(daemon->complete(originalSequence, account, PAM_AUTH_ERR));
-    ASSERT_TRUE(QTest::qWaitFor([&] { return daemon->sequence() != originalSequence; }, 3000));
+    QTest::qWait(100);
+    EXPECT_EQ(daemon->sequence(), originalSequence);
+    EXPECT_TRUE(worker->isDirectPasswordChange());
+    EXPECT_TRUE(worker->m_passwordChange->active());
+}
+
+TEST_F(UT_GreeterPasswordForm, PamErrorWithNewPromptKeepsLightdmConversation)
+{
+    ASSERT_TRUE(connectLightdm());
+    worker->m_password = QStringLiteral("old");
+    worker->m_passwordVerified = true;
+    worker->changePasswd();
+    const auto account = model->currentUser()->name();
     const auto sequence = daemon->sequence();
-    auto content = managedContent();
-    auto *page = content->m_passwordChangeWidget;
-    ASSERT_NE(page, nullptr);
-    page->m_localSecurityCheck = false;
     QSignalSpy prompts(worker->m_greeter, &QLightDM::Greeter::showPrompt);
     QSignalSpy responses(worker->m_passwordChange, &GreeterPasswordChange::respond);
-    ASSERT_TRUE(daemon->prompt(sequence, account, {{PAM_PROMPT_ECHO_OFF, "Password:"}}));
+    ASSERT_TRUE(daemon->prompt(sequence, account, {{PAM_PROMPT_ECHO_OFF, "New password:"}}));
     ASSERT_TRUE(QTest::qWaitFor([&] { return prompts.count() == 1; }, 3000));
-    QTest::keyClicks(page->m_current->lineEdit(), "old");
-    QTest::keyClicks(page->m_password->lineEdit(), "newSecret!");
-    QTest::keyClicks(page->m_confirmation->lineEdit(), "newSecret!");
-    page->submit();
+    worker->submitPasswordChange({}, QStringLiteral("badSecret!"), QStringLiteral("badSecret!"), {});
     ASSERT_TRUE(QTest::qWaitFor([&] { return responses.count() == 1; }, 3000));
-    EXPECT_EQ(responses[0][0].toString(), "old");
-    QSignalSpy forms(model.get(), &SessionBaseModel::lockPasswordChangeForm);
+
+    // A password-quality error followed by another New prompt stays in the
+    // same PAM transaction; the form must be able to retry without re-auth.
     ASSERT_TRUE(daemon->prompt(sequence, account,
-        {{PAM_ERROR_MSG, "You are required to change your password immediately (password expired)."},
-         {PAM_ERROR_MSG, "您必须立即更改密码（管理员强制）。"},
-         {PAM_PROMPT_ECHO_OFF, "New password:"},
-         {PAM_PROMPT_ECHO_OFF, "Retype new password:"}}));
-    ASSERT_TRUE(QTest::qWaitFor([&] { return responses.count() == 3; }, 3000));
-    EXPECT_TRUE(worker->m_passwordChange->busy());
-    EXPECT_TRUE(page->m_error->toPlainText().isEmpty());
-    for (const auto &form : forms)
-        EXPECT_TRUE(form[3].toString().isEmpty());
-    EXPECT_EQ(responses[1][0].toString(), "newSecret!");
-    EXPECT_EQ(responses[2][0].toString(), "newSecret!");
-    const auto current = LightdmTestDaemon::number(1) + LightdmTestDaemon::string("old");
-    const auto replacement = LightdmTestDaemon::number(1) + LightdmTestDaemon::string("newSecret!");
-    const QList<QByteArray> individual {current, replacement, replacement};
-    const QList<QByteArray> combined {current, LightdmTestDaemon::number(2)
-        + LightdmTestDaemon::string("newSecret!") + LightdmTestDaemon::string("newSecret!")};
-    const auto packets = daemon->responsePackets();
-    EXPECT_TRUE(packets == individual || packets == combined);
+        {{PAM_ERROR_MSG, "new password rejected by policy"},
+         {PAM_PROMPT_ECHO_OFF, "New password:"}}));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return prompts.count() == 2 && !worker->m_passwordChange->busy(); }, 3000));
+    EXPECT_TRUE(worker->m_greeter->inAuthentication());
+    EXPECT_TRUE(worker->m_passwordChange->active());
+    EXPECT_FALSE(worker->m_passwordChange->currentRequired());
+
+    const auto responsesBeforeRetry = responses.count();
+    worker->submitPasswordChange({}, QStringLiteral("GoodSecret!"), QStringLiteral("GoodSecret!"), {});
+    ASSERT_TRUE(QTest::qWaitFor([&] { return responses.count() > responsesBeforeRetry; }, 3000));
+    EXPECT_EQ(responses.last()[0].toString(), QStringLiteral("GoodSecret!"));
+    worker->leavePasswordChange(false);
+}
+
+TEST_F(UT_GreeterPasswordForm, PamTerminalFailureEndsLightdmConversation)
+{
+    ASSERT_TRUE(connectLightdm());
+    worker->m_password = QStringLiteral("old");
+    worker->m_passwordVerified = true;
+    worker->changePasswd();
+    const auto account = model->currentUser()->name();
+    const auto sequence = daemon->sequence();
+    QSignalSpy prompts(worker->m_greeter, &QLightDM::Greeter::showPrompt);
+    QSignalSpy responses(worker->m_passwordChange, &GreeterPasswordChange::respond);
+    ASSERT_TRUE(daemon->prompt(sequence, account, {{PAM_PROMPT_ECHO_OFF, "New password:"}}));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return prompts.count() == 1; }, 3000));
+    worker->submitPasswordChange({}, QStringLiteral("badSecret!"), QStringLiteral("badSecret!"), {});
+    ASSERT_TRUE(QTest::qWaitFor([&] { return responses.count() == 1; }, 3000));
+
+    // Observe liblightdm's state after END_AUTHENTICATION without the worker
+    // starting another authentication sequence.
+    QObject::disconnect(worker->m_greeter, &QLightDM::Greeter::authenticationComplete, worker.get(), nullptr);
+    ASSERT_TRUE(daemon->prompt(sequence, account, {{PAM_ERROR_MSG, "terminal password policy failure"}}));
+    ASSERT_TRUE(daemon->complete(sequence, account, PAM_AUTHTOK_ERR));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !worker->m_greeter->inAuthentication(); }, 3000));
+    EXPECT_FALSE(worker->m_greeter->isAuthenticated());
+
+    // Once END_AUTHENTICATION has been received there is no pending prompt;
+    // liblightdm drops a late respond instead of delivering it to PAM.
+    const auto responsesBefore = daemon->count(3);
+    worker->m_greeter->respond(QStringLiteral("late-password"));
+    QTest::qWait(50);
+    EXPECT_EQ(daemon->count(3), responsesBefore);
+    EXPECT_EQ(daemon->count(4), 0);
+}
+
+
+TEST_F(UT_GreeterPasswordForm, DomainTerminalFailureKeepsFormWithoutReauthentication)
+{
+    ASSERT_TRUE(connectLightdm());
+    worker->m_password = QStringLiteral("old");
+    worker->m_passwordVerified = true;
+    worker->changePasswd();
+    const auto account = model->currentUser()->name();
+    worker->showPrompt(QStringLiteral("New password:"), QLightDM::Greeter::PromptTypeSecret);
+    worker->submitPasswordChange({}, QStringLiteral("badSecret!"), QStringLiteral("badSecret!"), {});
+    const auto authBefore = daemon->count(1);
+    worker->handleAuthenticationComplete(false, account);
+    EXPECT_TRUE(worker->isDirectPasswordChange());
+    EXPECT_EQ(daemon->count(1), authBefore);
+    EXPECT_TRUE(worker->m_passwordChange->active());
+    EXPECT_FALSE(worker->m_passwordChange->currentRequired());
+    EXPECT_FALSE(worker->m_passwordChange->busy());
+}
+
+TEST_F(UT_GreeterPasswordForm, DomainFailureDeliveredAsInfoStillKeepsFallback)
+{
+    ASSERT_TRUE(connectLightdm());
+    worker->m_password = QStringLiteral("old");
+    worker->m_passwordVerified = true;
+    worker->changePasswd();
+    const auto account = model->currentUser()->name();
+    worker->showPrompt(QStringLiteral("New password:"), QLightDM::Greeter::PromptTypeSecret);
+    QSignalSpy responses(worker->m_passwordChange, &GreeterPasswordChange::respond);
+    worker->submitPasswordChange({}, QStringLiteral("badSecret!"), QStringLiteral("badSecret!"), {});
+    ASSERT_TRUE(QTest::qWaitFor([&] { return responses.count() == 1; }, 3000));
+    worker->showMessage(
+        QStringLiteral("更改密码失败。 服务器消息： Please make sure the password meets the complexity constraints."),
+        QLightDM::Greeter::MessageTypeInfo);
+    worker->handleAuthenticationComplete(false, account);
+    ASSERT_TRUE(worker->m_passwordChange->active());
+    const auto detail = worker->m_passwordChange->takeErrorDetail();
+    EXPECT_FALSE(detail.isEmpty());
+}
+
+TEST_F(UT_GreeterPasswordForm, DomainDirectRetryStartsFreshChangeAndKeepsCurrent)
+{
+    ASSERT_TRUE(connectLightdm());
+    worker->m_password = QStringLiteral("old");
+    worker->m_passwordVerified = true;
+    worker->changePasswd();
+    const auto account = model->currentUser()->name();
+    worker->showPrompt(QStringLiteral("New password:"), QLightDM::Greeter::PromptTypeSecret);
+    worker->submitPasswordChange({}, QStringLiteral("badSecret!"), QStringLiteral("badSecret!"), {});
+    worker->handleAuthenticationComplete(false, account);
+    ASSERT_TRUE(worker->isDirectPasswordChange());
+
+    worker->interceptPasswordUpdate = true;
+    worker->submitPasswordChange({}, QStringLiteral("GoodSecret!"), QStringLiteral("GoodSecret!"), QStringLiteral("hint"));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return worker->passwordUpdateStarts == 1; }, 3000));
+    EXPECT_EQ(worker->updaterCurrent, QStringLiteral("old"));
+    EXPECT_EQ(worker->updaterPassword, QStringLiteral("GoodSecret!"));
+    EXPECT_EQ(worker->m_pendingChangeHint, QStringLiteral("hint"));
+}
+
+TEST_F(UT_GreeterPasswordForm, DomainDirectSuccessRelogsWithNewPasswordAndStartsSession)
+{
+    ASSERT_TRUE(connectLightdm());
+    worker->m_password = QStringLiteral("old");
+    worker->m_passwordVerified = true;
+    worker->changePasswd();
+    const auto account = model->currentUser()->name();
+    worker->showPrompt(QStringLiteral("New password:"), QLightDM::Greeter::PromptTypeSecret);
+    worker->submitPasswordChange({}, QStringLiteral("badSecret!"), QStringLiteral("badSecret!"), {});
+    worker->handleAuthenticationComplete(false, account);
+    ASSERT_TRUE(worker->isDirectPasswordChange());
+
+    worker->interceptPasswordUpdate = true;
+    worker->submitPasswordChange({}, QStringLiteral("GoodSecret!"), QStringLiteral("GoodSecret!"), {});
+    ASSERT_TRUE(QTest::qWaitFor([&] { return worker->passwordUpdateStarts == 1; }, 3000));
+
+    const auto authBefore = daemon->count(1);
+    worker->onPasswordUpdateFinished(worker->nextUpdateGeneration,
+                                     PasswordUpdater::Result::Success, {});
+    ASSERT_TRUE(QTest::qWaitFor([&] { return daemon->count(1) == authBefore + 1; }, 3000));
+    const auto sequence = daemon->sequence();
+    ASSERT_TRUE(daemon->prompt(sequence, account, {{PAM_PROMPT_ECHO_OFF, "Password:"}}));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return daemon->count(3) >= 1; }, 3000));
+    EXPECT_EQ(daemon->lastRequest(3), LightdmTestDaemon::number(1) + LightdmTestDaemon::string("GoodSecret!"));
+    EXPECT_FALSE(worker->isDirectPasswordChange());
+
     QSignalSpy finished(model.get(), &SessionBaseModel::authFinished);
     ASSERT_TRUE(daemon->complete(sequence, account));
     ASSERT_TRUE(daemon->sendPacket(3, LightdmTestDaemon::number(0)));
     ASSERT_TRUE(QTest::qWaitFor([&] { return finished.count() == 1; }, 3000));
-    EXPECT_EQ(daemon->count(4), 1);
-    EXPECT_FALSE(model->greeterPasswordChangeActive());
+    EXPECT_TRUE(finished[0][0].toBool());
+    EXPECT_FALSE(worker->m_passwordChange->active());
+}
+
+TEST_F(UT_GreeterPasswordForm, DirectUpdateStartFailureKeepsFormEditable)
+{
+    ASSERT_TRUE(connectLightdm());
+    worker->m_password = QStringLiteral("old");
+    worker->m_passwordVerified = true;
+    worker->changePasswd();
+    const auto account = model->currentUser()->name();
+    worker->showPrompt(QStringLiteral("New password:"), QLightDM::Greeter::PromptTypeSecret);
+    worker->submitPasswordChange({}, QStringLiteral("badSecret!"), QStringLiteral("badSecret!"), {});
+    worker->handleAuthenticationComplete(false, account);
+    ASSERT_TRUE(worker->isDirectPasswordChange());
+
+    worker->interceptPasswordUpdate = true;
+    worker->nextUpdateGeneration = 0;
+    worker->submitPasswordChange({}, QStringLiteral("GoodSecret!"), QStringLiteral("GoodSecret!"), {});
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !worker->m_passwordChange->busy(); }, 3000));
+    EXPECT_TRUE(worker->m_passwordChange->active());
+    EXPECT_TRUE(worker->isDirectPasswordChange());
+    EXPECT_FALSE(worker->m_passwordChange->takeErrorDetail().isEmpty());
+}
+
+TEST_F(UT_GreeterPasswordForm, DomainDirectRetryFailureKeepsFormEditable)
+{
+    ASSERT_TRUE(connectLightdm());
+    worker->m_password = QStringLiteral("old");
+    worker->m_passwordVerified = true;
+    worker->changePasswd();
+    const auto account = model->currentUser()->name();
+    worker->showPrompt(QStringLiteral("New password:"), QLightDM::Greeter::PromptTypeSecret);
+    worker->submitPasswordChange({}, QStringLiteral("badSecret!"), QStringLiteral("badSecret!"), {});
+    worker->handleAuthenticationComplete(false, account);
+    ASSERT_TRUE(worker->isDirectPasswordChange());
+
+    worker->interceptPasswordUpdate = true;
+    worker->submitPasswordChange({}, QStringLiteral("GoodSecret!"), QStringLiteral("GoodSecret!"), {});
+    ASSERT_TRUE(QTest::qWaitFor([&] { return worker->passwordUpdateStarts == 1; }, 3000));
+    worker->onPasswordUpdateFinished(worker->nextUpdateGeneration,
+                                     PasswordUpdater::Result::NewPasswordRejected,
+                                     QStringLiteral("AD policy rejected"));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !worker->m_passwordChange->busy(); }, 3000));
+    EXPECT_TRUE(worker->m_passwordChange->active());
+    EXPECT_FALSE(worker->m_passwordChange->currentRequired());
+    EXPECT_TRUE(worker->isDirectPasswordChange());
+    EXPECT_FALSE(worker->m_passwordChange->takeErrorDetail().isEmpty());
+}
+
+TEST_F(UT_GreeterPasswordForm, DomainCurrentPasswordRejectedRequiresCurrentAgain)
+{
+    ASSERT_TRUE(connectLightdm());
+    worker->m_password = QStringLiteral("old");
+    worker->m_passwordVerified = true;
+    worker->changePasswd();
+    const auto account = model->currentUser()->name();
+    worker->showPrompt(QStringLiteral("New password:"), QLightDM::Greeter::PromptTypeSecret);
+    worker->submitPasswordChange({}, QStringLiteral("badSecret!"), QStringLiteral("badSecret!"), {});
+    worker->handleAuthenticationComplete(false, account);
+    ASSERT_TRUE(worker->isDirectPasswordChange());
+
+    worker->interceptPasswordUpdate = true;
+    worker->submitPasswordChange({}, QStringLiteral("GoodSecret!"), QStringLiteral("GoodSecret!"), {});
+    ASSERT_TRUE(QTest::qWaitFor([&] { return worker->passwordUpdateStarts == 1; }, 3000));
+    worker->onPasswordUpdateFinished(worker->nextUpdateGeneration,
+                                     PasswordUpdater::Result::CurrentPasswordRejected,
+                                     QStringLiteral("Current password is incorrect"));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !worker->m_passwordChange->busy(); }, 3000));
+    EXPECT_TRUE(worker->m_passwordChange->active());
+    EXPECT_TRUE(worker->m_passwordChange->currentRequired());
+    EXPECT_TRUE(worker->isDirectPasswordChange());
+    EXPECT_FALSE(worker->m_passwordChange->takeErrorDetail().isEmpty());
+}
+
+TEST_F(UT_GreeterPasswordForm, IncompleteLightdmSuccessCannotStartSession)
+{
+    ASSERT_TRUE(connectLightdm());
+    worker->changePasswd();
+    QSignalSpy finished(model.get(), &SessionBaseModel::authFinished);
+    worker->handleAuthenticationComplete(true, model->currentUser()->name());
+    EXPECT_EQ(finished.count(), 0);
 }
 
 TEST_F(UT_GreeterPasswordForm, PamExpiryErrorsBeforeSaveDoNotShowFailureAndBackendRejectionStillAllowsRetry)
@@ -825,11 +1055,15 @@ TEST_F(UT_GreeterPasswordForm, AccountLocaleSurvivesFailureRetryAndDoesNotLeakAc
     worker->submitPasswordChange("old", "newSecret!", "newSecret!", {});
     worker->handleAuthenticationComplete(false, model->currentUser()->name());
     ASSERT_TRUE(worker->m_passwordChange->active());
-    QSignalSpy responses(worker->m_passwordChange, &GreeterPasswordChange::respond);
-    worker->showPrompt(QStringLiteral("Geben Sie das aktuelle Passwort ein: "), QLightDM::Greeter::PromptTypeSecret);
-    worker->submitPasswordChange("fresh-old", "newSecret!", "newSecret!", {});
-    ASSERT_TRUE(QTest::qWaitFor([&] { return responses.count() == 1; }, 3000));
-    EXPECT_EQ(responses[0][0].toString(), "fresh-old");
+    EXPECT_FALSE(worker->m_passwordChange->currentRequired());
+    EXPECT_EQ(worker->authenticationLocale(), QStringLiteral("de_DE.UTF-8"));
+    EXPECT_TRUE(worker->isDirectPasswordChange());
+
+    worker->interceptPasswordUpdate = true;
+    worker->submitPasswordChange({}, "newSecret!", "newSecret!", {});
+    ASSERT_TRUE(QTest::qWaitFor([&] { return worker->passwordUpdateStarts == 1; }, 3000));
+    EXPECT_EQ(worker->updaterCurrent, QStringLiteral("old"));
+    EXPECT_EQ(worker->updaterPassword, QStringLiteral("newSecret!"));
 
     auto other = std::make_shared<GreeterFormTestUser>(10043);
     other->setName(QStringLiteral("other-locale-user"));
@@ -842,7 +1076,6 @@ TEST_F(UT_GreeterPasswordForm, AccountLocaleSurvivesFailureRetryAndDoesNotLeakAc
     worker->submitPasswordChange("other-old", "newSecret!", "newSecret!", {});
     worker->showPrompt(QStringLiteral("Geben Sie ein neues Passwort ein: "), QLightDM::Greeter::PromptTypeSecret);
     EXPECT_FALSE(worker->m_passwordChange->active());
-    EXPECT_EQ(responses.count(), 1);
     EXPECT_STREQ(std::setlocale(LC_MESSAGES, nullptr), "C");
     EXPECT_EQ(qgetenv("LANGUAGE"), "en");
 }
@@ -920,6 +1153,19 @@ TEST_F(UT_GreeterPasswordForm, CompletionFromAnotherAccountCannotStartSession)
     EXPECT_EQ(finished.count(), 0);
     EXPECT_TRUE(worker->m_passwordChange->active());
     worker->leavePasswordChange(false);
+}
+
+TEST_F(UT_GreeterPasswordForm, UnrelatedCompletionKeepsPendingAutoLoginCredential)
+{
+    ASSERT_TRUE(connectLightdm());
+    worker->m_pendingLoginAccount = model->currentUser()->name();
+    worker->m_pendingLoginPassword = QStringLiteral("NewSecret!");
+    worker->m_autoRespondLoginPassword = true;
+
+    worker->handleAuthenticationComplete(true, QStringLiteral("another-mock-account"));
+    EXPECT_TRUE(worker->m_autoRespondLoginPassword);
+    EXPECT_EQ(worker->m_pendingLoginPassword, QStringLiteral("NewSecret!"));
+    EXPECT_EQ(worker->m_pendingLoginAccount, model->currentUser()->name());
 }
 
 TEST_F(UT_GreeterPasswordForm, UnverifiedPasswordCannotHideCurrentPasswordField)

@@ -12,7 +12,11 @@ class PamTranslator : public QObject
     Q_OBJECT
 public:
     static PamTranslator *instance();
-    QString trans(const QString &text, bool force = false);
+    // emptyMapFallback is returned when the translation map is empty; for
+    // non-forced lookups it is also used when no key matches, so callers never
+    // receive raw PAM text. Forced domain lookups keep the complexity fallback.
+    QString trans(const QString &text, bool force = false,
+                  const QString &emptyMapFallback = {});
     void setLocal(const QString &);
 
 private:

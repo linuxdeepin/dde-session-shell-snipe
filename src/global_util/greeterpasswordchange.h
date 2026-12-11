@@ -18,8 +18,13 @@ public:
     bool busy() const { return m_busy; }
     bool currentRequired() const { return m_currentRequired; }
     bool domainAccount() const { return m_domainAccount; }
+    bool passwordless() const { return m_passwordless; }
     static bool isReplacementPrompt(const QString &text, const QString &locale = {});
     static bool isExpiryMessage(const QString &text);
+    // Prompt kinds are public so the direct pam_chauthtok fallback can answer
+    // the same credential role that the LightDM conversation asks for.
+    enum class Input { None, Current, New, Confirmation };
+    static Input classifyPrompt(const QString &text, const QString &locale = {});
     // Passwordless accounts have a valid empty credential, rather than a
     // missing cached password. Do not infer this from current.isEmpty().
     void start(const QString &current = {}, const QString &locale = {}, bool passwordless = false,
@@ -32,20 +37,31 @@ public:
     void resetIdleTimer();
     void cancel();
     void reset();
+    // Preserve the verified current password while clearing the rejected
+    // replacement after a terminal failure. Used by the direct PAM retry.
+    void retry(const QString &current, const QString &error)
+    {
+        retry(current, error, m_passwordless, m_domainAccount, m_locale);
+    }
+    void retry(const QString &current, const QString &error, bool passwordless,
+               bool domainAccount, const QString &locale);
     // Returns true only after both replacement-password responses were sent.
     bool finish(bool authenticated);
     QString takeHint();
     QString takeErrorDetail();
+    QString currentSecret() const { return m_current; }
+    bool currentRejected() const { return m_currentErrorReceived; }
 
 signals:
     void formChanged(bool currentRequired, bool busy, const QString &error);
     void inputsCleared();
     void respond(const QString &password);
     void canceled();
+    // Emitted after local validation. LightDM mode ignores it and follows PAM
+    // prompts; direct PAM mode starts a new pam_chauthtok transaction.
+    void credentialsReady(const QString &current, const QString &password, const QString &hint);
 
 private:
-    enum class Input { None, Current, New, Confirmation };
-    static Input classifyPrompt(const QString &text, const QString &locale);
     void respondToPrompts();
     void clearSecrets();
     bool m_currentRequired = true;
