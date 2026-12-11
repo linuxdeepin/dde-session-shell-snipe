@@ -1,3 +1,9 @@
+dde-session-shell (6.0.71.1004+pajil) unstable; urgency=medium
+
+  * fix: make expired password change retries reliable
+
+ -- chenyuanbo <chenyuanbo@uniontech.com>  Fri, 11 Dec 2026 18:42:40 +0800
+
 dde-session-shell (6.0.71.1003+pajil) unstable; urgency=medium
 
   * fix: Preserve greeter password change error details
