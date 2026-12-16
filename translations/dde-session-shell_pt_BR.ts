@@ -1,5 +1,24 @@
 <?xml version="1.0" ?><!DOCTYPE TS><TS version="2.1" language="pt_BR">
 <context>
+    <name>ActiveSessionConfirmWidget</name>
+    <message>
+        <source>Confirm Login</source>
+        <translation>Confirmar login</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>This account is already logged in elsewhere. Continuing will force logout the existing session. Proceed with login?</source>
+        <translation>Esta conta já está conectada em outro dispositivo. Se continuar, a sessão atual será encerrada. Fazer login mesmo assim?</translation>
+    </message>
+    <message>
+        <source>Two remote users are already signed in, which is the maximum allowed. Wait for a remote user to sign out, then try again.</source>
+        <translation>Dois usuários remotos já estão conectados, que é o limite permitido. Aguarde até que um deles encerre a sessão e tente novamente.</translation>
+    </message>
+</context>
+<context>
     <name>AuthFace</name>
     <message>
         <source>Face ID</source>
@@ -19,7 +38,7 @@
     </message>
     <message>
         <source>Verify your Face ID</source>
-        <translation>Verifique seu Face ID</translation>
+        <translation>Autentique-se com seu rosto</translation>
     </message>
     <message>
         <source>Face ID locked, use password please</source>
@@ -34,7 +53,7 @@
     <name>AuthFingerprint</name>
     <message>
         <source>Verify your fingerprint</source>
-        <translation>Verifique a impressão digital</translation>
+        <translation>Autentique-se com sua impressão digital</translation>
     </message>
     <message>
         <source>Verification successful</source>
@@ -73,7 +92,7 @@
     </message>
     <message>
         <source>Verify your Iris ID</source>
-        <translation>Verifique sua Íris ID</translation>
+        <translation>Autentique-se com sua íris</translation>
     </message>
     <message>
         <source>Iris ID locked, use password please</source>
