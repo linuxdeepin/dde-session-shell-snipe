@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2021 - 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2021 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -7,8 +7,12 @@
 
 #include "authcommon.h"
 #include "constants.h"
+#include "reset_password_helper.h"
 
 #include <DLabel>
+#include <DPushButton>
+#include <DIconButton>
+#include <DFloatingMessage>
 
 #include <QWidget>
 #include <QDebug>
@@ -78,11 +82,30 @@ public:
     inline bool isMFA() const { return m_authFactorType == DDESESSIONCC::MultiAuthFactor; }
     bool isLocked() const;
 
+    void connectResetPasswordHelper(ResetPasswordHelper *helper);
+    void onResetDialogStateChanged(bool visible);
+    void onResetMethodsChanged(int methods);
+    virtual void resetMessageVisibleChanged(bool visible) { Q_UNUSED(visible); }
+
+    virtual void showResetPasswordMessage();
+    virtual void closeResetPasswordMessage();
+    virtual void updateResetPasswordUI();
+    void clearResetPasswordCache();
+    void requestRefreshResetPasswordCache();
+    virtual void setCurrentUid(uid_t uid);
+    virtual void setResetPasswordMessageVisible(bool isVisible);
+
+    virtual void onResetMessageCloseClicked();
+
+    virtual QWidget *findResetPasswordCenterFrame();
+
 signals:
     void activeAuth(const AuthCommon::AuthType);
     void authFinished(const AuthCommon::AuthState);
     void requestAuthenticate();
     void unlockTimeChanged();
+    void requestSecurityQuestionReset();
+    void resetDialogStateChanged(bool visible);
 
 protected:
     void initConnections();
@@ -104,6 +127,14 @@ protected:
     bool m_isAuthing;         // 是否正在验证
     AuthFactorType m_authFactorType;    // 验证因子类型
     bool m_showAuthState;     // 是否显示验证状态控件
+    bool m_resetPasswordMessageVisible = false;
+
+    QPointer<DFloatingMessage> m_resetPasswordFloatingMessage;
+    QPointer<DPushButton> m_resetPasswordPushButton;
+    DIconButton *m_iconButton = nullptr;
+    ResetPasswordHelper *m_resetPasswordHelper = nullptr;
+    uid_t m_currentUid = 0;
+    bool m_resetDialogShow = false;
 };
 
 #endif // AUTHMODULE_H

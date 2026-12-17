@@ -149,10 +149,6 @@
         <translation><numerusform>请%n分钟后再试</numerusform></translation>
     </message>
     <message>
-        <source>Reset Password</source>
-        <translation>重置密码</translation>
-    </message>
-    <message>
         <source>Forgot password?</source>
         <translation>忘记密码？</translation>
     </message>
@@ -166,10 +162,6 @@
     <message numerus="yes">
         <source>Please try again %n minutes later</source>
         <translation><numerusform>请%n分钟后再试</numerusform></translation>
-    </message>
-    <message>
-        <source>Reset Password</source>
-        <translation>重置密码</translation>
     </message>
     <message>
         <source>Forgot password?</source>
@@ -716,6 +708,21 @@
     <message>
         <source>Use English letters, numbers, half-width symbols and spaces for the new password.</source>
         <translation>新密码请使用英文字母、数字、半角符号和空格。</translation>
+    </message>
+</context>
+<context>
+    <name>AuthModule</name>
+    <message>
+        <source>Reset Password</source>
+        <translation>重置密码</translation>
+    </message>
+    <message>
+        <source>Security Questions</source>
+        <translation>安全问题</translation>
+    </message>
+    <message>
+        <source>Forgot password?</source>
+        <translation>忘记密码？</translation>
     </message>
 </context>
 </TS>

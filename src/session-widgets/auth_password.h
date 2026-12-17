@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2021 - 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2021 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -16,6 +16,8 @@
 #include <DSuggestButton>
 #include <DMessageManager>
 #include <DAlertControl>
+
+#include <QPointer>
 
 #define Password_Auth QStringLiteral(":/misc/images/auth/password.svg")
 
@@ -43,11 +45,8 @@ public:
     void setLineEditInfo(const QString &text, const TextType type);
     void setPasswordHint(const QString &hint);
     void setCurrentUid(uid_t uid);
-    void showResetPasswordMessage();
-    void closeResetPasswordMessage();
     void setAuthStatueVisible(bool visible);
 
-    bool isShowResetPasswordMessage();
     void updatePluginConfig();
     void startPluginAuth();
     void hidePlugin();
@@ -74,7 +73,7 @@ signals:
     void lineEditTextChanged(const QString &); // 数据同步
     void requestChangeFocus();                 // 切换焦点
     void requestShowKeyboardList();            // 显示键盘布局列表
-    void resetPasswordMessageVisibleChanged(const bool isVisible);
+    void resetMessageVisibleChanged(const bool isVisible);
     void notifyLockedStateChanged(bool isLocked);
     void requestPluginConfigChanged(const LoginPlugin::PluginConfig &PluginConfig);
     void requestHidePlugin();
@@ -85,7 +84,6 @@ signals:
 
 public slots:
     void setResetPasswordMessageVisible(const bool isVisible, bool fromResetDialog = false);
-    void updateResetPasswordUI();
     void onReadyToAuthChanged(bool ready);
 
 protected:
@@ -98,15 +96,16 @@ protected:
 private:
     void initUI();
     void initConnections();
+    void ensureResetPasswordHelper();
     void updateUnlockPrompt() override;
     void showPasswordHint();
     void setPasswordHintBtnVisible(const bool isVisible);
-    bool isUserAccountBinded();
     void showAlertMessage(const QString &text);
     void hidePasswordHintWidget();
     void updatePasswordTextMargins();
     QString getCurrentKBLayout() const;
     void setKBLayout(const QString &layout);
+    void onResetMessageCloseClicked() override;
 
 private:
     bool m_passwordLineEditEnabled;
@@ -116,13 +115,7 @@ private:
     DIconButton *m_passwordHintBtn; // 密码提示按钮
     PasswordErrorTipsWidget* m_passwordTipsWidget;  // 认证错误提示窗口
     QString m_passwordHint;         // 密码提示
-    bool m_resetPasswordMessageVisible;
-    DFloatingMessage *m_resetPasswordFloatingMessage;
-    uid_t m_currentUid; // 当前用户uid
-    QTimer *m_bindCheckTimer;
     DAlertControl *m_passwordHintWidget;
-    DIconButton *m_iconButton;
-    bool m_resetDialogShow;
 
     bool m_isPasswdAuthWidgetReplaced;
     AssistLoginWidget *m_assistLoginWidget;

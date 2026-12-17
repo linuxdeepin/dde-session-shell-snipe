@@ -149,10 +149,6 @@
         <translation><numerusform>請%n分鐘後再試</numerusform></translation>
     </message>
     <message>
-        <source>Reset Password</source>
-        <translation>重設密碼</translation>
-    </message>
-    <message>
         <source>Forgot password?</source>
         <translation>忘記密碼？</translation>
     </message>
@@ -166,10 +162,6 @@
     <message numerus="yes">
         <source>Please try again %n minutes later</source>
         <translation><numerusform>請%n分鐘後再試</numerusform></translation>
-    </message>
-    <message>
-        <source>Reset Password</source>
-        <translation>重設密碼</translation>
     </message>
     <message>
         <source>Forgot password?</source>
@@ -512,6 +504,21 @@
     <message>
         <source>Turn off</source>
         <translation>關閉</translation>
+    </message>
+</context>
+<context>
+    <name>AuthModule</name>
+    <message>
+        <source>Reset Password</source>
+        <translation>重設密碼</translation>
+    </message>
+    <message>
+        <source>Security Questions</source>
+        <translation>安全問題</translation>
+    </message>
+    <message>
+        <source>Forgot password?</source>
+        <translation>忘記密碼？</translation>
     </message>
 </context>
 </TS>

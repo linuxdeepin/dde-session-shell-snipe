@@ -26,6 +26,10 @@
 
 #include <QLocalSocket>
 #include <QMouseEvent>
+#include <QDBusInterface>
+#include <QDBusReply>
+#include <QTimer>
+#include <QWindow>
 
 #include "dbusconstant.h"
 #include "dbuslogin1manager.h"
@@ -51,6 +55,16 @@ static bool isRemoteSession()
     return iface.property("Remote").toBool();
 }
 
+// 重置密码/安全问答界面显示期间需要屏蔽的截图相关快捷键
+static const QStringList kScreenshotShortcuts = {
+    "screenshot",
+    "screenshot-window",
+    "screenshot-delayed",
+    "screenshot-ocr",
+    "screenshot-scroll",
+    "deepin-screen-recorder"
+};
+
 LockContent::LockContent(QWidget *parent)
     : SessionBaseWindow(parent)
     , m_wmInter(new com::deepin::wm("com.deepin.wm", "/com/deepin/wm", QDBusConnection::sessionBus(), this))
@@ -58,7 +72,7 @@ LockContent::LockContent(QWidget *parent)
     , m_currentModeStatus(SessionBaseModel::ModeStatus::NoStatus)
     , m_showMediaWidget(DConfigHelper::instance()->getConfig(SHOW_MEDIA_WIDGET, false).toBool())
 {
-
+    qDBusRegisterMetaType<QMap<int, QString>>();
 }
 
 LockContent *LockContent::instance()
@@ -210,6 +224,11 @@ void LockContent::initConnections()
         if (successful) {
             if (m_passwordChangeWidget)
                 m_passwordChangeWidget->clearInputs();
+            if (m_securityQuestionManager)
+                m_securityQuestionManager->cleanup();
+            if (m_authWidget) {
+                m_authWidget->clearResetPasswordCache();
+            }
             setVisible(false);
         }
         restoreMode();
@@ -309,6 +328,8 @@ void LockContent::initMFAWidget()
             pushPasswordFrame();
         }
     });
+    connect(m_mfaWidget, &AuthWidget::requestSecurityQuestionReset, this, &LockContent::onRequestSecurityQuestionReset);
+    connect(m_mfaWidget, &AuthWidget::resetDialogStateChanged, this, &LockContent::onResetDialogStateChanged);
 }
 
 /**
@@ -342,6 +363,8 @@ void LockContent::initSFAWidget()
         m_centerVLayout->invalidate();
     });
     connect(m_sfaWidget, &AuthWidget::noPasswordLoginChanged, this, &LockContent::noPasswordLoginChanged);
+    connect(m_sfaWidget, &AuthWidget::requestSecurityQuestionReset, this, &LockContent::onRequestSecurityQuestionReset);
+    connect(m_sfaWidget, &AuthWidget::resetDialogStateChanged, this, &LockContent::onResetDialogStateChanged);
 }
 
 // init full managed plugin widget
@@ -613,13 +636,7 @@ void LockContent::onNewConnection()
 
     // 仅在锁屏界面使用
     if (m_model->appType() == AuthCommon::Lock) {
-        enableSystemShortcut(QStringList() << "screenshot"
-                                           << "screenshot-window"
-                                           << "screenshot-delayed"
-                                           << "screenshot-ocr"
-                                           << "screenshot-scroll"
-                                           << "deepin-screen-recorder",
-                             false, false);
+        enableSystemShortcut(kScreenshotShortcuts, false, false);
     }
     m_hasResetPasswordDialog = true;
 }
@@ -630,15 +647,55 @@ void LockContent::onDisConnect()
         m_authWidget->syncPasswordResetPasswordVisibleChanged(QVariant::fromValue(true));
         m_authWidget->syncResetPasswordUI();
     }
+    onResetDialogStateChanged(false);
     // 这种情况下不必强制要求可以抓取到键盘，因为可能是网络弹窗抓取了键盘
     tryGrabKeyboard(false);
-    enableSystemShortcut(QStringList() << "screenshot"
-                                       << "screenshot-window"
-                                       << "screenshot-delayed"
-                                       << "screenshot-ocr"
-                                       << "screenshot-scroll"
-                                       << "deepin-screen-recorder",
-                         true, false);
+    enableSystemShortcut(kScreenshotShortcuts, true, false);
+}
+
+void LockContent::onResetDialogStateChanged(bool visible)
+{
+    m_hasResetPasswordDialog = visible;
+
+    if (visible) {
+        Q_EMIT m_model->hidePluginMenu();
+        if (window()->windowHandle() && window()->windowHandle()->setKeyboardGrabEnabled(false)) {
+            qCDebug(DDE_SHELL) << "Release keyboard grab for reset password dialog";
+        }
+        // 安全问答重置密码界面显示时屏蔽截图等快捷键，避免按快捷键误触发截图
+        enableSystemShortcut(kScreenshotShortcuts, false, false);
+    } else {
+        // 安全对话框关闭后，重新抓取键盘以便锁屏继续接收输入
+        if (window()->windowHandle() && !window()->windowHandle()->setKeyboardGrabEnabled(true)) {
+            tryGrabKeyboard(false);
+        }
+        // 恢复截图等快捷键
+        enableSystemShortcut(kScreenshotShortcuts, true, false);
+    }
+}
+
+void LockContent::ensureSecurityQuestionManager()
+{
+    if (m_securityQuestionManager)
+        return;
+
+    m_securityQuestionManager = new SecurityQuestionManager(m_model, this);
+    connect(m_securityQuestionManager, &SecurityQuestionManager::resetPasswordDialogStateChanged,
+            this, &LockContent::onResetDialogStateChanged);
+    connect(m_securityQuestionManager, &SecurityQuestionManager::requestTryGrabKeyboard,
+            this, &LockContent::tryGrabKeyboard);
+}
+
+void LockContent::onRequestSecurityQuestionReset()
+{
+    auto currentUser = m_model->currentUser();
+    if (!currentUser) {
+        qCWarning(DDE_SHELL) << "onRequestSecurityQuestionReset: currentUser is null";
+        return;
+    }
+
+    ensureSecurityQuestionManager();
+    m_securityQuestionManager->handleRequestReset(currentUser->uid());
 }
 
 void LockContent::onStatusChanged(SessionBaseModel::ModeStatus status)
@@ -726,6 +783,8 @@ void LockContent::showEvent(QShowEvent *event)
 
 void LockContent::hideEvent(QHideEvent *event)
 {
+    if (m_securityQuestionManager)
+        m_securityQuestionManager->cleanup();
     m_shutdownFrame->recoveryLayout();
     QFrame::hideEvent(event);
 }
