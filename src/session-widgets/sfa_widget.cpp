@@ -394,6 +394,11 @@ void SFAWidget::initSingleAuth()
     connect(KeyboardMonitor::instance(), &KeyboardMonitor::capsLockStatusChanged, m_singleAuth, &AuthSingle::setCapsLockVisible);
     connect(m_lockButton, &QPushButton::clicked, m_singleAuth, &AuthSingle::requestAuthenticate);
 
+    connect(m_singleAuth, &AuthSingle::requestSecurityQuestionReset,
+            this, &AuthWidget::requestSecurityQuestionReset);
+    connect(m_singleAuth, &AuthSingle::resetDialogStateChanged,
+            this, &AuthWidget::resetDialogStateChanged);
+
     connect(m_singleAuth, &AuthSingle::lineEditTextChanged, this, [this](const QString &value) {
         m_lockButton->setEnabled(!value.isEmpty());
     });
@@ -457,6 +462,10 @@ void SFAWidget::initPasswdAuth()
     connect(m_passwordAuth, &AuthPassword::authFinished, this, [this] (const AuthState authState) {
         checkAuthResult(AT_Password, authState);
     });
+    connect(m_passwordAuth, &AuthPassword::requestSecurityQuestionReset,
+            this, &AuthWidget::requestSecurityQuestionReset);
+    connect(m_passwordAuth, &AuthPassword::resetDialogStateChanged,
+            this, &AuthWidget::resetDialogStateChanged);
     connect(m_passwordAuth, &AuthPassword::requestPluginAuthToken, this, [this](const QString & account, const QString & token) {
         m_passwordAuth->setAuthState(AS_Verify, QStringLiteral("Verifying..."));
         m_lockButton->setEnabled(false);

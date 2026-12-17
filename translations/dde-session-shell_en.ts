@@ -166,10 +166,6 @@
         </translation>
     </message>
     <message>
-        <source>Reset Password</source>
-        <translation>Reset Password</translation>
-    </message>
-    <message>
         <source>Forgot password?</source>
         <translation>Forgot password?</translation>
     </message>
@@ -186,10 +182,6 @@
             <numerusform>Please try again %n minutes later</numerusform>
             <numerusform>Please try again %n minutes later</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Reset Password</source>
-        <translation>Reset Password</translation>
     </message>
     <message>
         <source>Forgot password?</source>
@@ -544,6 +536,21 @@
     <message>
         <source>Turn off</source>
         <translation>Turn off</translation>
+    </message>
+</context>
+<context>
+    <name>AuthModule</name>
+    <message>
+        <source>Reset Password</source>
+        <translation>Reset Password</translation>
+    </message>
+    <message>
+        <source>Security Questions</source>
+        <translation>Security Questions</translation>
+    </message>
+    <message>
+        <source>Forgot password?</source>
+        <translation>Forgot password?</translation>
     </message>
 </context>
 </TS>

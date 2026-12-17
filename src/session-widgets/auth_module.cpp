@@ -1,14 +1,22 @@
-// SPDX-FileCopyrightText: 2021 - 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2021 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "auth_module.h"
+#include "dconfig_helper.h"
 
 #include <DHiDPIHelper>
+#include <DDialogCloseButton>
+#include <DFloatingMessage>
+#include <DPushButton>
+#include <DMessageManager>
+#include <DPaletteHelper>
+#include <DPlatformWindowHandle>
 
 #include <QDateTime>
 #include <QTimer>
 #include <QtMath>
+#include <QMenu>
 
 void LimitsInfo::operator=(const LimitsInfo &info)
 {
@@ -48,6 +56,7 @@ AuthModule::AuthModule(const AuthCommon::AuthType type, QWidget *parent)
 AuthModule::~AuthModule()
 {
     delete m_limitsInfo;
+    closeResetPasswordMessage();
 }
 
 /**
@@ -183,4 +192,195 @@ void AuthModule::setAuthFactorType(AuthFactorType authFactorType)
 bool AuthModule::isLocked() const
 {
     return m_limitsInfo->locked;
+}
+
+void AuthModule::connectResetPasswordHelper(ResetPasswordHelper *helper)
+{
+    connect(helper, &ResetPasswordHelper::requestSecurityQuestionReset,
+            this, &AuthModule::requestSecurityQuestionReset);
+    connect(helper, &ResetPasswordHelper::resetDialogStateChanged,
+            this, &AuthModule::onResetDialogStateChanged);
+    connect(helper, &ResetPasswordHelper::availableMethodsChanged,
+            this, &AuthModule::onResetMethodsChanged);
+}
+
+void AuthModule::onResetDialogStateChanged(bool visible)
+{
+    m_resetPasswordMessageVisible = visible;
+    Q_EMIT resetDialogStateChanged(visible);
+}
+
+void AuthModule::onResetMethodsChanged(int methods)
+{
+    QTimer::singleShot(0, this, [this, methods] {
+        closeResetPasswordMessage();
+        if (methods != ResetPasswordHelper::NoResetMethod && m_resetPasswordMessageVisible) {
+            showResetPasswordMessage();
+        }
+    });
+}
+
+void AuthModule::showResetPasswordMessage()
+{
+    if (!m_resetPasswordHelper || !m_resetPasswordHelper->isMethodsCached()) {
+        return;
+    }
+    const int methods = m_resetPasswordHelper->cachedResetMethods();
+    if (methods == ResetPasswordHelper::NoResetMethod) {
+        closeResetPasswordMessage();
+        return;
+    }
+
+    if (m_resetPasswordFloatingMessage) {
+        m_resetPasswordFloatingMessage->show();
+        return;
+    }
+
+    QWidget *centerFrame = findResetPasswordCenterFrame();
+    if (!centerFrame) {
+        return;
+    }
+
+    QPalette pa;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    pa.setColor(QPalette::Window, QColor(247, 247, 247, 51));
+#else
+    pa.setColor(QPalette::Background, QColor(247, 247, 247, 51));
+#endif
+    pa.setColor(QPalette::Highlight, Qt::white);
+    pa.setColor(QPalette::HighlightedText, Qt::black);
+    m_resetPasswordFloatingMessage = new DFloatingMessage(DFloatingMessage::MessageType::ResidentType);
+    m_resetPasswordFloatingMessage->setAttribute(Qt::WA_DeleteOnClose, false);
+    m_resetPasswordFloatingMessage->setPalette(pa);
+    QList<DIconButton *> btnList = m_resetPasswordFloatingMessage->findChildren<DIconButton *>();
+    foreach (const auto iconButton, btnList) {
+        DDialogCloseButton *closeButton = qobject_cast<DDialogCloseButton *>(iconButton);
+        if (closeButton) {
+            continue;
+        }
+        iconButton->installEventFilter(this);
+        m_iconButton = iconButton;
+    }
+    m_resetPasswordFloatingMessage->setIcon(QIcon("://misc/images/dss_warning.svg"));
+    auto *resetBtn = new DPushButton(tr("Reset Password"));
+    {
+        DPalette dp = DPaletteHelper::instance()->palette(resetBtn);
+        dp.setColor(DPalette::Light, Qt::white);
+        dp.setColor(DPalette::Dark, Qt::white);
+        dp.setColor(QPalette::ButtonText, Qt::black);
+        dp.setColor(QPalette::HighlightedText, Qt::black);
+        dp.setColor(DPalette::TextTitle, Qt::black);
+        dp.setColor(DPalette::TextLively, Qt::black);
+        dp.setColor(DPalette::TextTips, Qt::black);
+        DPaletteHelper::instance()->setPalette(resetBtn, dp);
+    }
+    QMenu *menu = new QMenu(resetBtn);
+    connect(menu, &QMenu::aboutToShow, menu, [menu]() {
+        DPlatformWindowHandle handle(menu);
+        handle.setWindowRadius(8);
+    });
+
+    if (methods & ResetPasswordHelper::SecurityQuestionReset) {
+        const QString secConfig = m_resetPasswordHelper->securityQuestionsConfig();
+        if (secConfig == "Hidden") {
+        } else {
+            QAction *act = menu->addAction(tr("Security Questions"));
+            act->setProperty("method", ResetPasswordHelper::SecurityQuestionReset);
+            if (secConfig == "Disabled")
+                act->setEnabled(false);
+        }
+    }
+    resetBtn->setMenu(menu);
+    m_resetPasswordPushButton = resetBtn;
+    connect(menu, &QMenu::triggered, this, [this](QAction *action) {
+        int method = action->property("method").toInt();
+        m_resetPasswordHelper->triggerResetPasswordByMethod(method);
+    });
+    m_resetPasswordFloatingMessage->setWidget(resetBtn);
+    m_resetPasswordFloatingMessage->setMessage(tr("Forgot password?"));
+    connect(m_resetPasswordFloatingMessage.data(), &DFloatingMessage::closeButtonClicked,
+            this, &AuthModule::onResetMessageCloseClicked);
+    DMessageManager::instance()->sendMessage(centerFrame, m_resetPasswordFloatingMessage.data());
+}
+
+void AuthModule::closeResetPasswordMessage()
+{
+    if (m_resetPasswordFloatingMessage) {
+        m_resetPasswordPushButton.clear();
+        m_resetPasswordFloatingMessage->close();
+        m_resetPasswordFloatingMessage->deleteLater();
+        m_resetPasswordFloatingMessage.clear();
+    }
+}
+
+void AuthModule::updateResetPasswordUI()
+{
+    if (m_currentUid > 9999 || !m_resetPasswordHelper || !m_resetPasswordHelper->isShowResetPasswordMessage()) {
+        closeResetPasswordMessage();
+        return;
+    }
+
+    if (!m_resetPasswordHelper->isMethodsCached()) {
+        closeResetPasswordMessage();
+        m_resetPasswordHelper->requestRefresh();
+        return;
+    }
+
+    if (m_resetPasswordMessageVisible) {
+        showResetPasswordMessage();
+    } else {
+        closeResetPasswordMessage();
+    }
+}
+
+void AuthModule::clearResetPasswordCache()
+{
+    if (m_resetPasswordHelper) {
+        m_resetPasswordHelper->clearCache();
+    }
+}
+
+void AuthModule::requestRefreshResetPasswordCache()
+{
+    if (m_resetPasswordHelper) {
+        m_resetPasswordHelper->requestRefresh();
+    }
+}
+
+void AuthModule::setCurrentUid(uid_t uid)
+{
+    m_currentUid = uid;
+    if (m_resetPasswordHelper) {
+        m_resetPasswordHelper->setCurrentUid(uid);
+    }
+}
+
+void AuthModule::setResetPasswordMessageVisible(bool isVisible)
+{
+    if (m_resetPasswordMessageVisible == isVisible)
+        return;
+
+    if (isVisible && m_limitsInfo && m_limitsInfo->numFailures < 3)
+        return;
+
+    if (isVisible && m_resetPasswordHelper) {
+        m_resetPasswordHelper->requestRefresh(true);
+    }
+
+    m_resetPasswordMessageVisible = isVisible;
+    emit resetMessageVisibleChanged(m_resetPasswordMessageVisible);
+}
+
+void AuthModule::onResetMessageCloseClicked()
+{
+    m_resetPasswordMessageVisible = false;
+    emit resetMessageVisibleChanged(false);
+}
+
+QWidget *AuthModule::findResetPasswordCenterFrame()
+{
+    QWidget *parent = parentWidget();
+    if (!parent)
+        return nullptr;
+    return parent->parentWidget();
 }

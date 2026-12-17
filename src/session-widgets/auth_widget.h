@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2021 - 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2021 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -131,6 +131,8 @@ public:
     virtual void setAuthState(const AuthCommon::AuthType type, const AuthCommon::AuthState state, const QString &message);
     virtual int getTopSpacing() const;
     virtual QWidget* getAuthWidget();
+    virtual void clearResetPasswordCache();
+    virtual void requestRefreshResetPasswordCache();
 
     void setAccountErrorMsg(const QString &message);
     void syncPasswordResetPasswordVisibleChanged(const QVariant &value);
@@ -148,6 +150,8 @@ Q_SIGNALS:
     void authFinished();
     void updateParentLayout();
     void noPasswordLoginChanged(const QString &account, bool noPassword);
+    void requestSecurityQuestionReset();
+    void resetDialogStateChanged(bool visible);
 
 protected:
     void showEvent(QShowEvent *event) override;

@@ -258,6 +258,10 @@ void MFAWidget::initPasswdAuth()
     connect(m_passwordAuth, &AuthPassword::activeAuth, this, [this] {
         emit requestStartAuthentication(m_model->currentUser()->name(), AT_Password);
     });
+    connect(m_passwordAuth, &AuthPassword::requestSecurityQuestionReset,
+            this, &AuthWidget::requestSecurityQuestionReset);
+    connect(m_passwordAuth, &AuthPassword::resetDialogStateChanged,
+            this, &AuthWidget::resetDialogStateChanged);
     connect(m_passwordAuth, &AuthPassword::requestAuthenticate, this, [this] {
         const QString &text = m_passwordAuth->lineEditText();
         if (text.isEmpty()) {
