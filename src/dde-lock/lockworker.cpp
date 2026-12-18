@@ -217,8 +217,14 @@ void LockWorker::initConnections()
         }
     });
     connect(m_authFramework, &DeepinAuthFramework::DeviceChanged, this, [this](const int type, const int state) {
-        // 如果是单因或者多因且包含该类型认证，需要重新创建认证
-        if (m_model->visible() && (!m_model->getAuthProperty().MFAFlag || (m_model->getAuthProperty().MFAFlag && (m_model->getAuthProperty().AuthType & type)))) {
+        const auto &authProperty = m_model->getAuthProperty();
+        // 单因认证由 DA 原地刷新 FactorsInfo，保留会话避免中断正在进行的认证。
+        if (!authProperty.MFAFlag && authProperty.FrameworkState == AuthCommon::Available) {
+            qCInfo(DDE_SHELL) << "Single-factor device changed, keep auth session. type:" << type << "state:" << state;
+            return;
+        }
+        // PAM 回退及多因场景仍按原逻辑重建。
+        if (m_model->visible() && (!authProperty.MFAFlag || (authProperty.AuthType & type))) {
             endAuthentication(m_account, AT_All);
             destroyAuthentication(m_account);
             createAuthentication(m_account);
@@ -962,6 +968,16 @@ void LockWorker::createAuthentication(const QString &account)
     QString userPath = m_accountsInter->FindUserByName(account);
     if (!userPath.startsWith("/")) {
         qCWarning(DDE_SHELL) << "User's path is invalid:" << userPath;
+        return;
+    }
+
+    // 锁屏显示的路径（visibleChanged、RequireLock、activeAuthChanged）会先后
+    // 多次调用到这里。当前账号已有有效会话且界面已经显示时直接复用；
+    // 继续销毁重建会打断刚启动的人脸/指纹验证，再重新拉起一次。
+    // 需要重置认证的场景都会显式调用 destroyAuthentication，仍会重建。
+    if (account == m_account && m_model->visible() && m_authFramework->authSessionExist(account)) {
+        qCInfo(DDE_SHELL) << "Reuse existing authentication session, account:" << account;
+        setLocked(true);
         return;
     }
 

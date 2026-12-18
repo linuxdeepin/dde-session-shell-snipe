@@ -189,8 +189,14 @@ void GreeterWorker::initConnections()
         qCInfo(DDE_SHELL) << "Device changed, type: " << type << ", state: " << state;
         if (m_model->greeterPasswordChangeActive() || m_passwordChange->active())
             return;
-        // 如果是单因或者多因且包含该类型认证，需要重新创建认证
-        if (m_model->visible() && (!m_model->getAuthProperty().MFAFlag || (m_model->getAuthProperty().MFAFlag && (m_model->getAuthProperty().AuthType & type)))) {
+        const auto &authProperty = m_model->getAuthProperty();
+        // 单因认证由 DA 原地刷新 FactorsInfo，保留会话避免中断正在进行的认证。
+        if (!authProperty.MFAFlag && authProperty.FrameworkState == AuthCommon::Available) {
+            qCInfo(DDE_SHELL) << "Keep single-factor auth session on device change";
+            return;
+        }
+        // PAM 回退及多因场景仍按原逻辑重建。
+        if (m_model->visible() && (!authProperty.MFAFlag || (authProperty.AuthType & type))) {
             endAuthentication(m_account, AT_All);
             destroyAuthentication(m_account);
             createAuthentication(m_account);
