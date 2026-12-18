@@ -23,6 +23,8 @@
 #include <QProcess>
 #include <QGuiApplication>
 #include <QScreen>
+#include <QJsonDocument>
+#include <QJsonObject>
 
 #include <libintl.h>
 #include <unistd.h>
@@ -260,6 +262,13 @@ void LockWorker::initConnections()
     /* com.deepin.dde.LockService */
     connect(m_lockInter, &DBusLockService::UserChanged, this, [this](const QString &json) {
         qCInfo(DDE_SHELL) << "DBus lock service user changed, user: " << json;
+        if (m_model->currentUser() && m_model->currentUser()->name() == "...") {
+            const QJsonObject userObj = QJsonDocument::fromJson(json.toUtf8()).object();
+            if (userObj.value("Uid").toInt(-1) == static_cast<int>(getuid())) {
+                m_model->updateCurrentUser(json);
+                m_model->setAuthType(AT_Password);
+            }
+        }
         QTimer::singleShot(100, this, [this] {
             if(m_model->currentContentType() == SessionBaseModel::UpdateContent){
                 qCInfo(DDE_SHELL) << "Is updating, do not answer user changed signal";
@@ -891,6 +900,13 @@ void LockWorker::switchToUser(std::shared_ptr<User> user)
         qCInfo(DDE_SHELL) << "Switch user from" << m_account << "to" << user->name() << ", login: " << user->isLogin();
         endAuthentication(m_account, AT_All);
         setCurrentUser(user);
+        // 切到虚拟用户 "..." 时同步更新模型当前用户和认证类型，并先退出电源界面，
+        // 使中间页显示与 greeter 一致的无用户名账号输入页，避免切回时闪现电源界面。
+        if (user->name() == "...") {
+            m_model->updateCurrentUser(user);
+            m_model->setAuthType(AT_None);
+            m_model->setCurrentModeState(SessionBaseModel::ModeStatus::PasswordMode);
+        }
     }
 
     /**
