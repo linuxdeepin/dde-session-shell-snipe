@@ -137,6 +137,14 @@
         <translation>密碼錯誤</translation>
     </message>
     <message>
+        <source>Wrong Password, %n chances left</source>
+        <translation>密碼錯誤，您還可以嘗試%n次</translation>
+    </message>
+    <message>
+        <source>Wrong Password, only one chance left</source>
+        <translation>密碼錯誤，您還可以嘗試1次</translation>
+    </message>
+    <message>
         <source>Password</source>
         <translation>請輸入密碼</translation>
     </message>
