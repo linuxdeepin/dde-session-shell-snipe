@@ -397,7 +397,7 @@ bool AuthInterface::canSuspend()
         return false;
     
     QString canSuspend = m_login1Inter->CanSuspend();
-    return canSuspend == "yes";
+    return canSuspend == "yes" || canSuspend == "challenge";
 }
 
 bool AuthInterface::canHibernate()
@@ -406,7 +406,7 @@ bool AuthInterface::canHibernate()
         return false;
     
     QString canHibernate = m_login1Inter->CanHibernate();
-    return canHibernate == "yes";
+    return canHibernate == "yes" || canHibernate == "challenge";
 }
 
 bool AuthInterface::detectVirtualMachine()
