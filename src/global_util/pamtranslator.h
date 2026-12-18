@@ -6,17 +6,23 @@
 
 #include <QObject>
 #include <QMap>
+#include <QStringList>
 
 class PamTranslator : public QObject
 {
     Q_OBJECT
 public:
     static PamTranslator *instance();
-    // emptyMapFallback is returned when the translation map is empty; for
-    // non-forced lookups it is also used when no key matches, so callers never
-    // receive raw PAM text. Forced domain lookups keep the complexity fallback.
+    // Returns the matching translation, or emptyMapFallback when the map is
+    // empty or no key matches. Forced domain lookups use the complexity
+    // fallback when available; raw PAM text is never returned.
     QString trans(const QString &text, bool force = false,
                   const QString &emptyMapFallback = {});
+    // Tries the newest PAM message first (texts are ordered oldest-to-newest)
+    // and returns the first known translation. Unmatched text falls back to
+    // emptyMapFallback without ever being shown raw.
+    QString transMessages(const QStringList &texts, bool force = false,
+                          const QString &emptyMapFallback = {});
     void setLocal(const QString &);
 
 private:
@@ -25,7 +31,7 @@ private:
     PamTranslator &operator=(const PamTranslator &) = delete;
 
     QMap<QString, QString> getLocalXmlTranslations();
-    QString getTranslation(const QString &content);
+    bool findTranslation(const QString &content, QString *translation) const;
 
 private:
     QMap<QString, QString> m_ADomainErrorDetailMap;

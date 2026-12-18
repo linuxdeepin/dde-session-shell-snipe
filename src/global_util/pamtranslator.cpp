@@ -29,23 +29,49 @@ PamTranslator::PamTranslator(QObject *parent)
 QString PamTranslator::trans(const QString &errorTxt, bool force,
                              const QString &emptyMapFallback)
 {
-    if (m_ADomainErrorDetailMap.isEmpty()) {
-        return emptyMapFallback.isEmpty() ? errorTxt : emptyMapFallback;
-    }
+    if (m_ADomainErrorDetailMap.isEmpty())
+        return emptyMapFallback;
 
-    QString content = getTranslation(errorTxt);
+    QString content;
+    if (findTranslation(errorTxt, &content))
+        return content;
 
     // 如果force为true,没有对应方案时用complexity constraints的翻译作为结果
-    if (force && !m_ADomainErrorDetailMap.values().contains(content)) {
-        content = getTranslation("complexity constraints");
-        qInfo() << Q_FUNC_INFO << " Content lost in detailMap : " << content;
-    } else if (!force && content == errorTxt && !emptyMapFallback.isEmpty()) {
-        // Unknown PAM text may contain credentials. Never return the raw text
-        // when the caller supplied a safe fallback.
-        content = emptyMapFallback;
+    if (force) {
+        QString complexity;
+        if (findTranslation(QStringLiteral("complexity constraints"), &complexity)) {
+            qInfo() << Q_FUNC_INFO << " No known PAM message, using complexity fallback";
+            return complexity;
+        }
     }
 
-    return content;
+    return emptyMapFallback;
+}
+
+QString PamTranslator::transMessages(const QStringList &texts, bool force,
+                                     const QString &emptyMapFallback)
+{
+    if (m_ADomainErrorDetailMap.isEmpty())
+        return emptyMapFallback;
+
+    for (auto it = texts.crbegin(); it != texts.crend(); ++it) {
+        const QString text = it->trimmed();
+        if (text.isEmpty())
+            continue;
+        QString translation;
+        if (findTranslation(text, &translation))
+            return translation;
+    }
+
+    if (force) {
+        QString complexity;
+        if (findTranslation(QStringLiteral("complexity constraints"), &complexity)) {
+            qInfo() << Q_FUNC_INFO << " No known PAM message, using complexity fallback";
+            return complexity;
+        }
+    }
+
+    return emptyMapFallback;
 }
 
 void PamTranslator::setLocal(const QString &localName)
@@ -108,43 +134,46 @@ QMap<QString, QString> PamTranslator::getLocalXmlTranslations()
     return translationsMap;
 }
 
-QString PamTranslator::getTranslation(const QString &content)
+bool PamTranslator::findTranslation(const QString &content, QString *translation) const
 {
-    QString data = content.toLower();
+    if (!translation)
+        return false;
 
-    // 优先严格匹配
-    auto source = content.trimmed().toLower();
-    source = source.replace(":", "");
     if (m_ADomainErrorDetailMap.contains(content)) {
-        return m_ADomainErrorDetailMap.value(content);
+        *translation = m_ADomainErrorDetailMap.value(content);
+        return true;
     }
 
-    auto keys = m_ADomainErrorDetailMap.keys();
-
-    QStringList lines = data.split("\n", Qt::SkipEmptyParts);
-    QString tmpResutl = "";
-    QString result = "";
+    const QString data = content.toLower();
+    const QStringList lines = data.split("\n", Qt::SkipEmptyParts);
+    const QString serverTitleLower = serverTitle.toLower();
+    const QString serverTitleLower2 = serverTitle2.toLower();
+    QString result;
 
     for (auto line : lines) {
         auto currentLine = line;
-        currentLine = currentLine.replace(serverTitle, "");
-        currentLine = currentLine.replace(serverTitle2, "");
+        currentLine = currentLine.replace(serverTitleLower, "");
+        currentLine = currentLine.replace(serverTitleLower2, "");
         currentLine = currentLine.trimmed();
 
-        if (keys.contains(currentLine)) {
-            return m_ADomainErrorDetailMap.value(currentLine);
-        } else {
-            // 取最长内容翻译
-            int matchDelta = INT_MAX;
-            for (auto key : keys) {
-                if (currentLine.contains(key.toLower())) {
-                    tmpResutl = m_ADomainErrorDetailMap.value(key);
-                    if (!tmpResutl.isEmpty()) {
-                        auto delta = qAbs(currentLine.length() - key.length());
-                        if (delta < matchDelta) {
-                            result = tmpResutl;
-                            matchDelta = delta;
-                        }
+        for (auto it = m_ADomainErrorDetailMap.cbegin(); it != m_ADomainErrorDetailMap.cend(); ++it) {
+            if (it.key().toLower() == currentLine) {
+                *translation = it.value();
+                return true;
+            }
+        }
+
+        // 取最长内容翻译
+        int matchDelta = INT_MAX;
+        for (auto it = m_ADomainErrorDetailMap.cbegin(); it != m_ADomainErrorDetailMap.cend(); ++it) {
+            const QString key = it.key().toLower();
+            if (currentLine.contains(key)) {
+                const QString candidate = it.value();
+                if (!candidate.isEmpty()) {
+                    const auto delta = qAbs(currentLine.size() - key.size());
+                    if (delta < matchDelta) {
+                        result = candidate;
+                        matchDelta = delta;
                     }
                 }
             }
@@ -153,9 +182,9 @@ QString PamTranslator::getTranslation(const QString &content)
 
     // 尝试取最后一个匹配项，避免翻译冲突
     if (!result.isEmpty()) {
-        return result;
+        *translation = result;
+        return true;
     }
 
-    qWarning() << "No translation found for PAM message";
-    return content;
+    return false;
 }

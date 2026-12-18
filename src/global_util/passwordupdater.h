@@ -9,14 +9,13 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QThread>
 
-// Runs a fresh pam_chauthtok transaction for accounts whose LightDM
-// conversation has ended. LightDM only invokes pam_chauthtok when pam_acct_mgmt
-// reports an expired password; after a terminal change failure the session child
-// calls pam_end(), so the greeter cannot resume that conversation. This helper
-// starts a new transaction so the account can retry without relying on the
-// backend reporting expiry again.
+// Runs the direct pam_chauthtok transaction for domain accounts. LightDM runs
+// its own pam_chauthtok as root and races local policy modules before sssd is
+// reached, so the greeter changes domain passwords in this process from the
+// first submission instead of resuming LightDM's conversation.
 class PasswordUpdater : public QObject
 {
     Q_OBJECT
@@ -58,8 +57,11 @@ public:
     void abort();
 
 signals:
+    // Ordered PAM_ERROR_MSG / PAM_TEXT_INFO texts collected during the
+    // transaction (never prompts or credentials). Translation decides which
+    // known message to show; unknown text is never returned raw.
     void finished(quint64 generation, PasswordUpdater::Result result,
-                  const QString &detail);
+                  const QStringList &messages);
 
 private:
     bool hasRunningThreads() const;

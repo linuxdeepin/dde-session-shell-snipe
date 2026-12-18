@@ -89,11 +89,13 @@ private slots:
     void sendExtraInfo(const QString &account, AuthCommon::AuthType authType, const QString &info);
     void onPasswordUpdateFinished(quint64 generation,
                                   PasswordUpdater::Result result,
-                                  const QString &detail);
+                                  const QStringList &messages);
 
 protected:
     // Test seam and extension point for the direct PAM transaction.
     virtual quint64 startPasswordUpdate(const QString &current, const QString &password);
+    // Domain accounts whose backend is served by the pam_sss-only service.
+    virtual bool supportsDirectPasswordChange(const std::shared_ptr<User> &user) const;
 
 private:
     void initConnections();
@@ -113,8 +115,12 @@ private:
     void recoveryUserKBState(std::shared_ptr<User> user);
     void startGreeterAuth(const QString &account = QString());
     void respondToGreeter(const QString &response);
+    void respondWithPendingLoginPassword();
     QString authenticationLocale() const;
     bool authenticationPageVisible() const;
+    bool passwordChangeFlowActive() const;
+    void finishAutoLoginAfterChange();
+    void failAutoLoginAfterChange(const QString &message);
     void changePasswd();
     bool ensurePasswordChangeAllowed();
     void leavePasswordChange(bool restart);
@@ -177,6 +183,7 @@ private:
     QString m_pendingLoginAccount;
     QString m_pendingChangeHint;
     bool m_autoRespondLoginPassword = false;
+    bool m_autoLoginAfterChange = false;
     bool m_requirePasswordChange = false;
 };
 

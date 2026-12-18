@@ -16,6 +16,7 @@
 
 #include <DSysInfo>
 #include <QDBusVariant>
+#include <QFile>
 #include <QScopedValueRollback>
 #include <QGuiApplication>
 #include <QScreen>
@@ -237,7 +238,7 @@ void GreeterWorker::initConnections()
                 createAuthentication(m_model->currentUser()->name());
             }
         } else {
-            if (m_passwordChange->active() || m_restartAfterCancel)
+            if (passwordChangeFlowActive())
                 leavePasswordChange(false);
             endAuthentication(m_account, AT_All);
             destroyAuthentication(m_account);
@@ -260,7 +261,7 @@ void GreeterWorker::initConnections()
         m_model->setIsBlackMode(isSleep);
 
         if (isSleep) {
-            if (m_passwordChange->active() || m_restartAfterCancel)
+            if (passwordChangeFlowActive())
                 leavePasswordChange(false);
             endAuthentication(m_account, AT_All);
             destroyAuthentication(m_account);
@@ -329,7 +330,7 @@ void GreeterWorker::initConnections()
         // Navigation ends the LightDM conversation too, before another PAM
         // prompt can receive credentials cached by Save. Cancel also has a
         // queued recovery which must not reopen authentication on another page.
-        if ((m_passwordChange->active() || m_restartAfterCancel)
+        if (passwordChangeFlowActive()
             && mode != SessionBaseModel::PasswordMode && mode != SessionBaseModel::ConfirmPasswordMode)
             leavePasswordChange(false);
         else if (m_discardGreeterCompletion && !m_passwordChange->active()
@@ -353,7 +354,7 @@ void GreeterWorker::initConnections()
                 createAuthentication(m_model->currentUser()->name());
             }
         } else {
-            if (m_passwordChange->active() || m_restartAfterCancel)
+            if (passwordChangeFlowActive())
                 leavePasswordChange(false);
             if (m_autoRespondLoginPassword || !m_pendingLoginPassword.isEmpty())
                 resetPasswordUpdateState();
@@ -656,8 +657,9 @@ void GreeterWorker::switchToUser(std::shared_ptr<User> user)
             << ", user id:" << user->uid()
             << ", is login:" << user->isLogin();
     if (user->name() != m_account
-        && (m_autoRespondLoginPassword || !m_pendingLoginPassword.isEmpty()))
-        resetPasswordUpdateState();
+        && (passwordChangeFlowActive() || m_autoRespondLoginPassword
+            || !m_pendingLoginPassword.isEmpty()))
+        leavePasswordChange(false);
     endAuthentication(m_account, AT_All);
 
     if (user->uid() == INT_MAX) {
@@ -687,6 +689,23 @@ void GreeterWorker::switchToUser(std::shared_ptr<User> user)
 bool GreeterWorker::isDirectPasswordChange() const
 {
     return m_passwordChangeBackend == PasswordChangeBackend::DirectPam;
+}
+
+bool GreeterWorker::supportsDirectPasswordChange(const std::shared_ptr<User> &user) const
+{
+    if (!user || !user->isDomainUser())
+        return false;
+    // UDCP accounts use pam_udcp rather than pam_sss.
+    if (user->groups().contains(QStringLiteral("udcp")))
+        return false;
+
+    return true;
+}
+
+bool GreeterWorker::passwordChangeFlowActive() const
+{
+    return m_passwordChange->active() || m_restartAfterCancel
+        || m_autoLoginAfterChange || m_model->greeterPasswordChangeActive();
 }
 
 bool GreeterWorker::isSecurityEnhanceOpen()
@@ -998,22 +1017,27 @@ void GreeterWorker::showPrompt(const QString &text, const QLightDM::Greeter::Pro
 {
     if (m_discardGreeterCompletion)
         return;
+    if (m_autoLoginAfterChange) {
+        if (!m_autoRespondLoginPassword || type != QLightDM::Greeter::PromptTypeSecret
+            || m_greeter->authenticationUser() != m_account
+            || m_greeter->authenticationUser() != m_pendingLoginAccount) {
+            failAutoLoginAfterChange(tr("Password change failed. Please try again."));
+            return;
+        }
+        const auto role = GreeterPasswordChange::classifyPrompt(text, authenticationLocale());
+        if (role != GreeterPasswordChange::Input::Current) {
+            failAutoLoginAfterChange(tr("Password change failed. Please try again."));
+            return;
+        }
+        respondWithPendingLoginPassword();
+        return;
+    }
     if (m_autoRespondLoginPassword && type == QLightDM::Greeter::PromptTypeSecret
         && m_greeter->authenticationUser() == m_account
         && m_greeter->authenticationUser() == m_pendingLoginAccount) {
         const auto role = GreeterPasswordChange::classifyPrompt(text, authenticationLocale());
         if (role == GreeterPasswordChange::Input::Current) {
-            QString password = m_pendingLoginPassword;
-            m_pendingLoginPassword.clear();
-            m_pendingLoginAccount.clear();
-            m_autoRespondLoginPassword = false;
-            m_password.fill(QChar(0));
-            m_password.clear();
-            m_password = password;
-            password.fill(QChar(0));
-            password.clear();
-            m_passwordVerified = m_directPamPassword = true;
-            respondToGreeter(m_password);
+            respondWithPendingLoginPassword();
             return;
         }
         m_autoRespondLoginPassword = false;
@@ -1062,8 +1086,9 @@ void GreeterWorker::showMessage(const QString &text, const QLightDM::Greeter::Me
 {
     if (m_discardGreeterCompletion)
         return;
-    if (!m_passwordChange->active() && type == QLightDM::Greeter::MessageTypeInfo
-        && GreeterPasswordChange::isExpiryMessage(text)) {
+    if (type == QLightDM::Greeter::MessageTypeInfo && GreeterPasswordChange::isExpiryMessage(text)) {
+        if (m_passwordChange->active())
+            return;
         if (m_directPamPassword && !m_password.isEmpty())
             m_passwordVerified = true;
         changePasswd();
@@ -1116,6 +1141,13 @@ void GreeterWorker::handleAuthenticationComplete(bool result, const QString &acc
     if (!m_model->currentUser() || account != m_model->currentUser()->name()
         || m_model->isBlackMode())
         return;
+    if (m_autoLoginAfterChange) {
+        if (!result) {
+            failAutoLoginAfterChange(tr("Wrong Password"));
+            return;
+        }
+        finishAutoLoginAfterChange();
+    }
     if (m_autoRespondLoginPassword) {
         m_autoRespondLoginPassword = false;
         m_pendingLoginPassword.fill(QChar(0));
@@ -1145,13 +1177,13 @@ void GreeterWorker::handleAuthenticationComplete(bool result, const QString &acc
             const auto error = errorDetail.isEmpty()
                 ? tr("Password change failed. Please try again.") : errorDetail;
             const auto current = currentRejected ? QString() : submittedCurrent;
-            const bool domain = m_model->currentUser()->isDomainUser();
-            m_passwordChangeBackend = domain ? PasswordChangeBackend::DirectPam
-                                             : PasswordChangeBackend::Lightdm;
+            const bool directPam = supportsDirectPasswordChange(m_model->currentUser());
+            m_passwordChangeBackend = directPam ? PasswordChangeBackend::DirectPam
+                                                : PasswordChangeBackend::Lightdm;
             m_passwordChange->retry(current, error, passwordless, domainAccount, changeLocale);
-            if (!domain) {
-                // Local shadow users re-enter pam_chauthtok on a new LightDM
-                // sequence; sssd is not involved.
+            if (!directPam) {
+                // Accounts outside the pam_sss path re-enter pam_chauthtok on
+                // a new LightDM sequence.
                 m_greeter->authenticate(m_account);
             }
             return;
@@ -1393,7 +1425,7 @@ void GreeterWorker::onReceiptChanged(bool state)
 void GreeterWorker::onCurrentUserChanged(const std::shared_ptr<User> &user)
 {
     m_unansweredGreeterPrompts.clear();
-    if (m_model->greeterPasswordChangeActive() || m_restartAfterCancel)
+    if (passwordChangeFlowActive())
         leavePasswordChange(false);
     if (m_autoRespondLoginPassword || !m_pendingLoginPassword.isEmpty())
         resetPasswordUpdateState();
@@ -1509,6 +1541,50 @@ void GreeterWorker::respondToGreeter(const QString &response)
     m_greeter->respond(response);
 }
 
+void GreeterWorker::respondWithPendingLoginPassword()
+{
+    QString password = m_pendingLoginPassword;
+    m_pendingLoginPassword.clear();
+    m_pendingLoginAccount.clear();
+    m_autoRespondLoginPassword = false;
+    m_password.fill(QChar(0));
+    m_password.clear();
+    m_password = password;
+    password.fill(QChar(0));
+    password.clear();
+    m_passwordVerified = m_directPamPassword = true;
+    respondToGreeter(m_password);
+}
+
+void GreeterWorker::finishAutoLoginAfterChange()
+{
+    m_autoLoginAfterChange = false;
+    m_autoRespondLoginPassword = false;
+    m_pendingLoginPassword.fill(QChar(0));
+    m_pendingLoginPassword.clear();
+    m_pendingLoginAccount.clear();
+    m_unansweredGreeterPrompts.clear();
+    m_password.fill(QChar(0));
+    m_password.clear();
+    m_passwordVerified = m_directPamPassword = false;
+
+    // Keep the busy change page until the automatic LightDM login ends,
+    // then restore the normal UI before hiding the greeter for the session.
+    restorePasswordChangeUI();
+    emit m_model->greeterPasswordChangePageChanged();
+}
+
+void GreeterWorker::failAutoLoginAfterChange(const QString &message)
+{
+    finishAutoLoginAfterChange();
+    if (m_model->currentUser() && !m_model->currentUser()->limitsInfo(AT_Password).locked) {
+        if (!message.isEmpty())
+            showMessage(message, QLightDM::Greeter::MessageTypeError);
+        m_authenticationLocale = m_model->currentUser()->locale();
+        m_greeter->authenticate(m_account);
+    }
+}
+
 QString GreeterWorker::authenticationLocale() const
 {
     if (!m_authenticationLocale.isEmpty())
@@ -1538,6 +1614,9 @@ void GreeterWorker::changePasswd()
     m_savedAuthType = m_model->getAuthProperty().AuthType;
     m_savedMFA = m_model->getAuthProperty().MFAFlag;
     resetPasswordUpdateState();
+    const auto user = m_model->currentUser();
+    const bool domainAccount = user->isDomainUser();
+    const bool directPam = supportsDirectPasswordChange(user);
     m_requirePasswordChange = true;
     // Guard synchronous factor/UI callbacks throughout the transition, before
     // the adapter is started and even after its cancel/reset has completed.
@@ -1546,12 +1625,24 @@ void GreeterWorker::changePasswd()
     m_model->setAuthType(AT_PAM);
     m_model->setCurrentModeState(SessionBaseModel::PasswordMode);
     emit m_model->greeterPasswordChangePageChanged();
+    if (directPam) {
+        // LightDM runs pam_chauthtok as root, which sssd rejects with
+        // "Password reset by root is not supported." before reaching AD.
+        // SSSD/AD accounts change their password in our own PAM transaction
+        // from the first submission; ignore the abandoned LightDM conversation.
+        m_passwordChangeBackend = PasswordChangeBackend::DirectPam;
+        m_unansweredGreeterPrompts.clear();
+        m_discardGreeterCompletion = true;
+        if (m_greeter->inAuthentication())
+            m_greeter->cancelAuthentication();
+    }
     m_passwordChange->start(m_passwordVerified ? m_password : QString(), authenticationLocale(),
-                            !m_model->currentUser()->isPasswordValid(),
-                            m_model->currentUser()->isDomainUser());
-    while (m_passwordChange->active() && !m_unansweredGreeterPrompts.isEmpty()) {
-        const auto prompt = m_unansweredGreeterPrompts.dequeue();
-        m_passwordChange->prompt(prompt.first, prompt.second == QLightDM::Greeter::PromptTypeSecret);
+                            !user->isPasswordValid(), domainAccount);
+    if (!directPam) {
+        while (m_passwordChange->active() && !m_unansweredGreeterPrompts.isEmpty()) {
+            const auto prompt = m_unansweredGreeterPrompts.dequeue();
+            m_passwordChange->prompt(prompt.first, prompt.second == QLightDM::Greeter::PromptTypeSecret);
+        }
     }
     m_password.fill(QChar(0));
     m_password.clear();
@@ -1573,8 +1664,7 @@ void GreeterWorker::startDirectPasswordChange(const QString &current, const QStr
                                               const QString &hint)
 {
     if ((!m_passwordChange->passwordless() && current.isEmpty()) || password.isEmpty()
-        || m_discardGreeterCompletion || !m_model->currentUser()
-        || !m_model->greeterPasswordChangeActive()) {
+        || !m_model->currentUser() || !m_model->greeterPasswordChangeActive()) {
         return;
     }
 
@@ -1591,25 +1681,29 @@ void GreeterWorker::startDirectPasswordChange(const QString &current, const QStr
 
 void GreeterWorker::onPasswordUpdateFinished(quint64 generation,
                                              PasswordUpdater::Result result,
-                                             const QString &detail)
+                                             const QStringList &messages)
 {
-    if (generation != m_passwordUpdaterGeneration || m_discardGreeterCompletion
+    if (generation != m_passwordUpdaterGeneration
         || !m_passwordChange->active() || m_passwordChangeBackend != PasswordChangeBackend::DirectPam)
         return;
 
     m_passwordUpdaterGeneration = 0;
     if (result != PasswordUpdater::Result::Success) {
+        if (m_model->currentUser() && m_model->currentUser()->limitsInfo(AT_Password).locked) {
+            leavePasswordChange(false);
+            return;
+        }
         m_pendingLoginPassword.fill(QChar(0));
         m_pendingLoginPassword.clear();
         m_pendingChangeHint.clear();
         const bool currentRejected =
             result == PasswordUpdater::Result::CurrentPasswordRejected;
         const QString current = currentRejected ? QString() : m_passwordChange->currentSecret();
-        QString displayDetail = detail;
-        const auto user = m_model->currentUser();
-        if (!displayDetail.isEmpty()) {
-            displayDetail = PamTranslator::instance()->trans(
-                displayDetail, user && user->isDomainUser(),
+        QString displayDetail;
+        if (!messages.isEmpty()) {
+            const auto user = m_model->currentUser();
+            displayDetail = PamTranslator::instance()->transMessages(
+                messages, user && user->isDomainUser(),
                 tr("Password change failed. Please try again."));
         }
         m_passwordChange->retry(current,
@@ -1623,14 +1717,16 @@ void GreeterWorker::onPasswordUpdateFinished(quint64 generation,
     m_pendingLoginPassword.clear();
     m_requirePasswordChange = false;
     m_passwordChangeBackend = PasswordChangeBackend::Lightdm;
+    m_discardGreeterCompletion = false;
+    m_restartAfterCancel = false;
+    m_restartGreeterAuth = false;
+    m_unansweredGreeterPrompts.clear();
     m_passwordChange->reset();
-    restorePasswordChangeUI();
-    emit m_model->greeterPasswordChangePageChanged();
+    // Keep the change page active in its existing busy state until the
+    // automatic LightDM login finishes; restoring the normal login page now
+    // would flash the password input before the session starts.
     finishPasswordChangeSuccess(hint);
 
-    // The LightDM transaction was already ended. Authenticate with the new
-    // credential so LightDM can start the session; the first Password prompt
-    // is answered automatically without showing the change form again.
     m_password.fill(QChar(0));
     m_password.clear();
     m_pendingLoginPassword = password;
@@ -1638,6 +1734,7 @@ void GreeterWorker::onPasswordUpdateFinished(quint64 generation,
     password.fill(QChar(0));
     password.clear();
     m_autoRespondLoginPassword = true;
+    m_autoLoginAfterChange = true;
     m_greeter->authenticate(m_account);
 }
 
@@ -1673,13 +1770,15 @@ void GreeterWorker::blockIncompletePasswordChange(const QString &current,
     if (!m_model->currentUser())
         return;
 
+    const bool directPam = supportsDirectPasswordChange(m_model->currentUser());
     m_requirePasswordChange = true;
-    m_passwordChangeBackend = domainAccount ? PasswordChangeBackend::DirectPam
-                                            : PasswordChangeBackend::Lightdm;
+    m_passwordChangeBackend = directPam ? PasswordChangeBackend::DirectPam
+                                        : PasswordChangeBackend::Lightdm;
     m_passwordChange->retry(current, tr("Password change failed. Please try again."),
                             passwordless, domainAccount, locale);
-    if (!domainAccount) {
-        // Local shadow users re-enter pam_chauthtok on a new LightDM sequence.
+    if (!directPam) {
+        // Accounts outside the pam_sss path re-enter pam_chauthtok on a new
+        // LightDM sequence.
         if (m_greeter->inAuthentication())
             m_greeter->cancelAuthentication();
         m_greeter->authenticate(m_account);
@@ -1717,6 +1816,7 @@ void GreeterWorker::resetPasswordUpdateState()
     m_pendingLoginAccount.clear();
     m_pendingChangeHint.clear();
     m_autoRespondLoginPassword = false;
+    m_autoLoginAfterChange = false;
 }
 
 void GreeterWorker::leavePasswordChange(bool restart)
@@ -1858,7 +1958,7 @@ void GreeterWorker::terminalLockedChanged(const QDBusMessage &msg)
 
 void GreeterWorker::resetAuth(const QString &account)
 {
-    if (m_passwordChange->active()) {
+    if (passwordChangeFlowActive()) {
         leavePasswordChange(true);
         return;
     }
