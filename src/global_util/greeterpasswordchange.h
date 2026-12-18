@@ -7,8 +7,9 @@
 #include <QQueue>
 #include <QTimer>
 
-// Adapts the shared form to an existing LightDM password-change conversation.
-// Only LightDM's authenticationComplete can authorize starting a session.
+// Adapts the shared password-change form to LightDM's conversation for local
+// accounts and to the direct PAM transaction for domain accounts. Only a
+// completed PAM password change can authorize starting a session.
 class GreeterPasswordChange : public QObject
 {
     Q_OBJECT

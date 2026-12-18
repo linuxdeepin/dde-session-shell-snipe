@@ -6,6 +6,7 @@
 #include <QAtomicInt>
 #include <QByteArray>
 #include <QDebug>
+#include <QFile>
 #include <QSharedPointer>
 #include <QStringList>
 #include <QThread>
@@ -18,6 +19,13 @@
 #include <utility>
 
 namespace {
+// Domain accounts go straight to sssd/AD. Local password policy modules
+// (pam_pwquality, pam_unix, pam_udcp) must not abort the transaction before
+// pam_sss is reached. The dedicated service must exist; silently falling back
+// to the shared login stack would reintroduce those local policy modules.
+constexpr auto kPamService = "deepin-greeter-password";
+constexpr auto kPamServiceDir = "/etc/pam.d/";
+
 struct ChauthtokContext
 {
     QString user;
@@ -64,7 +72,7 @@ int conversation(int count, const pam_message **messages, pam_response **respons
         if (context->aborted.loadAcquire())
             break;
         if (message->msg_style == PAM_ERROR_MSG || message->msg_style == PAM_TEXT_INFO) {
-            if (message->msg)
+            if (message->msg && message->msg[0] != '\0')
                 context->messages.append(QString::fromUtf8(message->msg));
             continue;
         }
@@ -101,17 +109,6 @@ int conversation(int count, const pam_message **messages, pam_response **respons
     return PAM_SUCCESS;
 }
 
-QString lastMessage(const ChauthtokContext &context)
-{
-    for (auto it = context.messages.crbegin(); it != context.messages.crend(); ++it) {
-        const QString text = it->trimmed();
-        if (text.isEmpty() || text.startsWith(QStringLiteral("Changing password for ")))
-            continue;
-        return text;
-    }
-    return {};
-}
-
 QString pamError(pam_handle_t *handle, int result)
 {
     return QString::fromUtf8(pam_strerror(handle, result));
@@ -127,65 +124,73 @@ public:
     }
 
     PasswordUpdater::Result result = PasswordUpdater::Result::ProcessError;
-    QString detail;
+    QStringList messages;
 
     void abort() { m_context->aborted.storeRelease(1); }
 
 protected:
     void run() override
     {
-        pam_handle_t *handle = nullptr;
-        pam_conv conv { &conversation, m_context.data() };
-        const QByteArray user = m_context->user.toUtf8();
-        int pamStatus = pam_start("lightdm", user.constData(), &conv, &handle);
-        if (pamStatus != PAM_SUCCESS) {
-            detail = pamError(handle, pamStatus);
-            if (handle)
-                pam_end(handle, pamStatus);
+        const QString servicePath = QString::fromLatin1(kPamServiceDir) + QLatin1String(kPamService);
+        if (!QFile::exists(servicePath)) {
+            qWarning() << "Required PAM service is missing:" << servicePath;
+            result = PasswordUpdater::Result::ProcessError;
         } else {
-            const QByteArray display = qgetenv("DISPLAY");
-            pamStatus = pam_set_item(handle, PAM_TTY,
-                                     display.isEmpty() ? ":0" : display.constData());
+            pam_handle_t *handle = nullptr;
+            pam_conv conv { &conversation, m_context.data() };
+            const QByteArray user = m_context->user.toUtf8();
+            const QByteArray service(kPamService);
+            int pamStatus = pam_start(service.constData(), user.constData(), &conv, &handle);
             if (pamStatus != PAM_SUCCESS) {
-                detail = pamError(handle, pamStatus);
+                messages = m_context->messages;
+                if (messages.isEmpty())
+                    messages.append(pamError(handle, pamStatus));
+                if (handle)
+                    pam_end(handle, pamStatus);
             } else {
-                pamStatus = pam_authenticate(handle, 0);
+                const QByteArray display = qgetenv("DISPLAY");
+                pamStatus = pam_set_item(handle, PAM_TTY,
+                                         display.isEmpty() ? ":0" : display.constData());
                 if (pamStatus != PAM_SUCCESS) {
-                    result = PasswordUpdater::classifyPamFailure(pamStatus, false);
-                    detail = lastMessage(*m_context);
-                    if (detail.isEmpty())
-                        detail = pamError(handle, pamStatus);
+                    messages.append(pamError(handle, pamStatus));
                 } else {
-                    const int account = pam_acct_mgmt(handle, 0);
-                    if (account != PAM_SUCCESS && account != PAM_NEW_AUTHTOK_REQD) {
-                        pamStatus = account;
-                        detail = lastMessage(*m_context);
-                        if (detail.isEmpty())
-                            detail = pamError(handle, account);
+                    pamStatus = pam_authenticate(handle, 0);
+                    if (pamStatus != PAM_SUCCESS && pamStatus != PAM_NEW_AUTHTOK_REQD) {
+                        result = PasswordUpdater::classifyPamFailure(pamStatus, false);
+                        messages = m_context->messages;
+                        if (messages.isEmpty())
+                            messages.append(pamError(handle, pamStatus));
                     } else {
-                        // Force a change even if sssd has already cached the
-                        // account as non-expired. That cache is the reason
-                        // LightDM's retry no longer reaches pam_chauthtok.
-                        pamStatus = pam_chauthtok(handle, 0);
-                        if (pamStatus == PAM_SUCCESS && !m_context->promptState.sentNew) {
-                            // No replacement was sent, so success cannot mean
-                            // the password changed. Do not auto-login with
-                            // stale data.
-                            result = PasswordUpdater::Result::ProcessError;
-                            detail.clear();
-                        } else if (pamStatus == PAM_SUCCESS) {
-                            result = PasswordUpdater::Result::Success;
+                        const int account = pam_acct_mgmt(handle, 0);
+                        if (account != PAM_SUCCESS && account != PAM_NEW_AUTHTOK_REQD) {
+                            pamStatus = account;
+                            messages = m_context->messages;
+                            if (messages.isEmpty())
+                                messages.append(pamError(handle, account));
                         } else {
-                            detail = lastMessage(*m_context);
-                            if (detail.isEmpty())
-                                detail = pamError(handle, pamStatus);
-                            result = PasswordUpdater::classifyPamFailure(
-                                pamStatus, m_context->promptState.sentNew);
+                            // Force a change even if sssd has already cached the
+                            // account as non-expired. That cache is the reason
+                            // LightDM's retry no longer reaches pam_chauthtok.
+                            pamStatus = pam_chauthtok(handle, 0);
+                            if (pamStatus == PAM_SUCCESS && !m_context->promptState.sentNew) {
+                                // No replacement was sent, so success cannot mean
+                                // the password changed. Do not auto-login with
+                                // stale data.
+                                result = PasswordUpdater::Result::ProcessError;
+                            } else if (pamStatus == PAM_SUCCESS) {
+                                result = PasswordUpdater::Result::Success;
+                            } else {
+                                messages = m_context->messages;
+                                if (messages.isEmpty())
+                                    messages.append(pamError(handle, pamStatus));
+                                result = PasswordUpdater::classifyPamFailure(
+                                    pamStatus, m_context->promptState.sentNew);
+                            }
                         }
                     }
                 }
+                pam_end(handle, pamStatus);
             }
-            pam_end(handle, pamStatus);
         }
 
         m_context->current.fill(QChar(0));
@@ -299,7 +304,7 @@ quint64 PasswordUpdater::start(const QString &user, const QString &current,
             }
         }
         const auto result = thread->result;
-        const QString detail = thread->detail;
+        const QStringList messages = thread->messages;
         if (generation != m_generation) {
             if (result == PasswordUpdater::Result::Success)
                 qWarning() << "PAM password change committed after cancellation";
@@ -307,7 +312,7 @@ quint64 PasswordUpdater::start(const QString &user, const QString &current,
             return;
         }
         thread->deleteLater();
-        emit finished(generation, result, detail);
+        emit finished(generation, result, messages);
     });
     thread->start();
     return generation;

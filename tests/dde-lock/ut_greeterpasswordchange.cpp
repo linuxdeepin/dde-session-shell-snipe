@@ -1144,6 +1144,72 @@ TEST(UT_GreeterPasswordChange, PamTranslatorFallbackNeverReturnsRawUnknownText)
     EXPECT_FALSE(forced.contains(QStringLiteral("secret1234")));
 }
 
+TEST(UT_GreeterPasswordChange, PamTranslatorChoosesNewestKnownMessage)
+{
+    auto *translator = PamTranslator::instance();
+    const auto saved = translator->m_ADomainErrorDetailMap;
+    translator->m_ADomainErrorDetailMap = {
+        {QStringLiteral("complexity constraints"),
+         QStringLiteral("complexity translation")},
+        {QStringLiteral("the password is the same as the old one"),
+         QStringLiteral("same password translation")},
+        {QStringLiteral("old password not accepted."),
+         QStringLiteral("old password translation")},
+        {QStringLiteral("MixedCaseKey"),
+         QStringLiteral("mixed case translation")},
+    };
+
+    EXPECT_EQ(translator->transMessages(QStringList {
+                  QStringLiteral("Password change failed. Server message: The password is the same as the old one."),
+                  QStringLiteral("Password change has been aborted."),
+              }, true, QStringLiteral("fallback")),
+              QStringLiteral("same password translation"));
+    EXPECT_EQ(translator->transMessages(QStringList {
+                  QStringLiteral("unrecognized wrapper"),
+                  QStringLiteral("Password change failed. Server message: Old password not accepted."),
+              }, true, QStringLiteral("fallback")),
+              QStringLiteral("old password translation"));
+    EXPECT_EQ(translator->transMessages(QStringList {
+                  QStringLiteral("unrecognized backend text"),
+                  QStringLiteral("Password change has been aborted."),
+              }, true, QStringLiteral("fallback")),
+              QStringLiteral("complexity translation"));
+    EXPECT_EQ(translator->transMessages(QStringList {
+                  QStringLiteral("unrecognized backend text with secret1234"),
+              }, false, QStringLiteral("safe fallback")),
+              QStringLiteral("safe fallback"));
+    EXPECT_EQ(translator->transMessages(QStringList {}, true, QStringLiteral("safe fallback")),
+              QStringLiteral("complexity translation"));
+    // Both entries are known; the newest one (back of the list) must win.
+    EXPECT_EQ(translator->transMessages(QStringList {
+                  QStringLiteral("old password not accepted."),
+                  QStringLiteral("the password is the same as the old one"),
+              }, true, QStringLiteral("fallback")),
+              QStringLiteral("same password translation"));
+    EXPECT_EQ(translator->transMessages(QStringList {
+                  QStringLiteral("the password is the same as the old one"),
+                  QStringLiteral("old password not accepted."),
+              }, true, QStringLiteral("fallback")),
+              QStringLiteral("old password translation"));
+    // Prefix stripping and exact-key matching are case-insensitive on the PAM line.
+    EXPECT_EQ(translator->trans(QStringLiteral("Server message: mixedcasekey"), false,
+                                QStringLiteral("fallback")),
+              QStringLiteral("mixed case translation"));
+
+    // Unknown raw text never escapes when no fallback is supplied.
+    EXPECT_TRUE(translator->transMessages(QStringList {
+                    QStringLiteral("raw backend text with secret1234"),
+                }).isEmpty());
+    EXPECT_TRUE(translator->trans(QStringLiteral("raw backend text with secret1234")).isEmpty());
+    translator->m_ADomainErrorDetailMap.clear();
+    EXPECT_EQ(translator->transMessages(QStringList {QStringLiteral("raw secret1234")}, true,
+                                        QStringLiteral("safe fallback")),
+              QStringLiteral("safe fallback"));
+    EXPECT_TRUE(translator->trans(QStringLiteral("raw secret1234"), false).isEmpty());
+
+    translator->m_ADomainErrorDetailMap = saved;
+}
+
 TEST(UT_GreeterPasswordChange, InfoBeforeReplacementIsNotFailureDetail)
 {
     GreeterPasswordChange change;
