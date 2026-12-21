@@ -294,7 +294,8 @@ void DeepinAuthFramework::PAMAuthentication(const QString &account)
     }
 
     m_PAMAuthThread = 0;
-    system("xset dpms force on");
+    QProcess::execute(QStringLiteral("xset"),
+                      { QStringLiteral("dpms"), QStringLiteral("force"), QStringLiteral("on") });
 }
 
 /**
@@ -511,7 +512,8 @@ void DeepinAuthFramework::CreateAuthController(const QString &account, const Aut
         if (((AT_Face == type || AT_Iris == type) && AS_Success == authState)
             || (AT_Fingerprint == type && (AS_Failure == authState || AS_Success == authState))
             || (AT_Passkey == type && (AS_Failure == authState || AS_Success == authState))) {
-            system("xset dpms force on");
+            QProcess::execute(QStringLiteral("xset"),
+                              { QStringLiteral("dpms"), QStringLiteral("force"), QStringLiteral("on") });
         }
     });
 
