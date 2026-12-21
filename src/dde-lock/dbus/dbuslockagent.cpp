@@ -6,7 +6,11 @@
 #include "sessionbasemodel.h"
 #include "dbusconstant.h"
 
+#include <QDBusInterface>
 #include <QDBusMessage>
+#include <QDBusReply>
+
+#include <unistd.h>
 
 DBusLockAgent::DBusLockAgent(QObject *parent) : QObject(parent), m_model(nullptr)
 {
@@ -51,6 +55,11 @@ void DBusLockAgent::Suspend(bool enable)
 {
     getCallerBySender();
 
+    if (!isCallerAuthorized()) {
+        qCWarning(DDE_SHELL) << "Suspend: unauthorized caller rejected";
+        return;
+    }
+
     qCInfo(DDE_SHELL) << (enable ? "Enter suspend" : "Suspend recovery");
     if (isUpdating())
         return;
@@ -79,6 +88,11 @@ void DBusLockAgent::Suspend(bool enable)
 void DBusLockAgent::Hibernate(bool enable)
 {
     getCallerBySender();
+
+    if (!isCallerAuthorized()) {
+        qCWarning(DDE_SHELL) << "Hibernate: unauthorized caller rejected";
+        return;
+    }
 
     qCInfo(DDE_SHELL) << (enable ? "Enter hibernate" : "Hibernate recovery");
     if (isUpdating())
@@ -191,4 +205,39 @@ void DBusLockAgent::getCallerBySender()
            }
        }
    }
+}
+
+bool DBusLockAgent::isCallerAuthorized()
+{
+    if (!calledFromDBus()) {
+        return true;
+    }
+
+    const QDBusMessage msg = message();
+    if (msg.type() != QDBusMessage::MethodCallMessage) {
+        return true;
+    }
+
+    const QString caller = msg.service();
+    if (caller.isEmpty()) {
+        qCWarning(DDE_SHELL) << "Caller is empty, reject";
+        return false;
+    }
+
+    QDBusInterface dbusInterface(QStringLiteral("org.freedesktop.DBus"),
+                                 QStringLiteral("/org/freedesktop/DBus"),
+                                 QStringLiteral("org.freedesktop.DBus"),
+                                 QDBusConnection::sessionBus());
+    const QDBusReply<quint32> uidReply = dbusInterface.call(QStringLiteral("GetConnectionUnixUser"), caller);
+    if (!uidReply.isValid()) {
+        qCWarning(DDE_SHELL) << "Failed to get caller UID:" << uidReply.error().message();
+        return false;
+    }
+
+    if (uidReply.value() != static_cast<quint32>(::getuid())) {
+        qCWarning(DDE_SHELL) << "Caller UID mismatch:" << uidReply.value() << "vs" << ::getuid();
+        return false;
+    }
+
+    return true;
 }
