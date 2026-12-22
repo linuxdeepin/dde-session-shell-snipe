@@ -1,9 +1,28 @@
 <?xml version="1.0" ?><!DOCTYPE TS><TS version="2.1" language="de">
 <context>
+    <name>ActiveSessionConfirmWidget</name>
+    <message>
+        <source>Confirm Login</source>
+        <translation>Anmeldung bestätigen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>This account is already logged in elsewhere. Continuing will force logout the existing session. Proceed with login?</source>
+        <translation>Dieses Konto ist bereits anderweitig angemeldet. DIe bestehende Sitzung würde nun ein Abmelden erzwingen. Mit dem Anmelden fortfahren?</translation>
+    </message>
+    <message>
+        <source>Two remote users are already signed in, which is the maximum allowed. Wait for a remote user to sign out, then try again.</source>
+        <translation>Zwei Fernzugriff-Benutzer sind schon angemeldet, welche maximal erlaubt sind. Warten Sie bis einer sich abmeldet und versuchen Sie es erneut.</translation>
+    </message>
+</context>
+<context>
     <name>AuthFace</name>
     <message>
         <source>Face ID</source>
-        <translation type="unfinished"/>
+        <translation>Gesichts-ID</translation>
     </message>
     <message>
         <source>Verification successful</source>
@@ -19,11 +38,11 @@
     </message>
     <message>
         <source>Verify your Face ID</source>
-        <translation type="unfinished"/>
+        <translation>Verifizieren Sie Ihr Gesicht</translation>
     </message>
     <message>
         <source>Face ID locked, use password please</source>
-        <translation type="unfinished"/>
+        <translation>Gesichts-ID gesperrt, bitte Passwort verwenden</translation>
     </message>
     <message>
         <source>Device unavailable!</source>
@@ -57,7 +76,7 @@
     <name>AuthIris</name>
     <message>
         <source>Iris ID</source>
-        <translation type="unfinished"/>
+        <translation>Augen-ID</translation>
     </message>
     <message>
         <source>Verification successful</source>
@@ -73,30 +92,30 @@
     </message>
     <message>
         <source>Verify your Iris ID</source>
-        <translation type="unfinished"/>
+        <translation>Verifizieren Sie Ihre Augen-ID</translation>
     </message>
     <message>
         <source>Iris ID locked, use password please</source>
-        <translation type="unfinished"/>
+        <translation>Augen-ID gesperrt, bitte Passwort verwenden</translation>
     </message>
 </context>
 <context>
     <name>AuthPasskey</name>
     <message>
         <source>Please plug in the security key</source>
-        <translation type="unfinished"/>
+        <translation>Bitte den Sicherheitsschlüssel einstecken</translation>
     </message>
     <message>
         <source>Verification successful</source>
-        <translation type="unfinished"/>
+        <translation>Verifizierung erfolgreich</translation>
     </message>
     <message>
         <source>Verification failed</source>
-        <translation type="unfinished"/>
+        <translation>Verifizierung fehlgeschlagen</translation>
     </message>
     <message>
         <source>Identifying the security key</source>
-        <translation type="unfinished"/>
+        <translation>Identifizieren des Sicherheitsschlüssels</translation>
     </message>
 </context>
 <context>
@@ -130,10 +149,6 @@
         <translation><numerusform>Bitte versuchen Sie es 1 Minute später erneut</numerusform><numerusform>Bitte versuchen Sie es %n Minuten später erneut</numerusform></translation>
     </message>
     <message>
-        <source>Reset Password</source>
-        <translation>Passwort zurücksetzen</translation>
-    </message>
-    <message>
         <source>Forgot password?</source>
         <translation>Passwort vergessen?</translation>
     </message>
@@ -147,10 +162,6 @@
     <message numerus="yes">
         <source>Please try again %n minutes later</source>
         <translation><numerusform>Bitte versuchen Sie es 1 Minute später erneut</numerusform><numerusform>Bitte versuchen Sie es %n Minuten später erneut</numerusform></translation>
-    </message>
-    <message>
-        <source>Reset Password</source>
-        <translation>Passwort zurücksetzen</translation>
     </message>
     <message>
         <source>Forgot password?</source>
@@ -204,7 +215,7 @@
     </message>
     <message numerus="yes">
         <source>Your password will expire in %n days, please change it timely</source>
-        <translation type="unfinished"><numerusform></numerusform><numerusform></numerusform></translation>
+        <translation><numerusform>Ihr Passwort läuft in %d Tagen ab, bitte ändern Sie es rechtzeitig</numerusform><numerusform>Ihr Passwort läuft in %d Tagen ab, bitte ändern Sie es rechtzeitig</numerusform></translation>
     </message>
     <message>
         <source>Password expired, please change</source>
@@ -212,18 +223,18 @@
     </message>
     <message>
         <source>Your password has expired. Please contact the administrator to change it</source>
-        <translation type="unfinished"/>
+        <translation>Ihr Passwort ist abgelaufen. Bitte bitten Sie ihren Systemadministrator es zu ändern</translation>
     </message>
     <message>
         <source>Terminal locked, please contact administrator</source>
-        <translation type="unfinished"/>
+        <translation>Terminal ist gesperrt, bitte kontaktieren Sie ihre Administrator</translation>
     </message>
 </context>
 <context>
     <name>DeepinAuthFramework</name>
     <message>
         <source>Wrong Password</source>
-        <translation type="unfinished"/>
+        <translation>Falsches Passwort</translation>
     </message>
 </context>
 <context>
@@ -245,7 +256,7 @@
     </message>
     <message>
         <source>The reason of inhibit.</source>
-        <translation type="unfinished"/>
+        <translation>Zurückweisungsgrund.</translation>
     </message>
 </context>
 <context>
@@ -372,30 +383,30 @@
     <name>UpdateWorker</name>
     <message>
         <source>Update</source>
-        <translation type="unfinished"/>
+        <translation>Aktualisieren</translation>
     </message>
     <message>
         <source>Please plug in and then install updates.</source>
-        <translation type="unfinished"/>
+        <translation>Bitte ans Stromnetz anschließen un dann Aktualisierungen installieren</translation>
     </message>
 </context>
 <context>
     <name>UsersWithTheSameName</name>
     <message>
         <source>Return</source>
-        <translation type="unfinished"/>
+        <translation>Zurück</translation>
     </message>
     <message>
         <source>Please select the account for login</source>
-        <translation type="unfinished"/>
+        <translation>Bitte Wählen Sie das Konto für die Anmeldung aus</translation>
     </message>
     <message>
         <source>Local Account</source>
-        <translation type="unfinished"/>
+        <translation>Lokales Konto</translation>
     </message>
     <message>
         <source>Domain Account</source>
-        <translation type="unfinished"/>
+        <translation>Domänenkonto</translation>
     </message>
 </context>
 <context>
@@ -466,15 +477,15 @@
     </message>
     <message>
         <source>Closing the programs and shutting down, please wait...</source>
-        <translation type="unfinished"/>
+        <translation>Es werden Programme geschlossen und der Rechner heruntergefahren, bitte warten…</translation>
     </message>
     <message>
         <source>Closing the programs and rebooting, please wait...</source>
-        <translation type="unfinished"/>
+        <translation>Es werden Programme geschlossen und der Rechner neugestartet, bitte warten…</translation>
     </message>
     <message>
         <source>Closing the programs and logging out, please wait...</source>
-        <translation type="unfinished"/>
+        <translation>Es werden Programme geschlossen und der Benutzer abgemeldet, bitte warten…</translation>
     </message>
 </context>
 <context>
@@ -493,6 +504,21 @@
     <message>
         <source>Turn off</source>
         <translation>Ausschalten</translation>
+    </message>
+</context>
+<context>
+    <name>AuthModule</name>
+    <message>
+        <source>Reset Password</source>
+        <translation>Passwort zurücksetzen</translation>
+    </message>
+    <message>
+        <source>Security Questions</source>
+        <translation>Sicherheitsfragen</translation>
+    </message>
+    <message>
+        <source>Forgot password?</source>
+        <translation>Passwort vergessen?</translation>
     </message>
 </context>
 </TS>
