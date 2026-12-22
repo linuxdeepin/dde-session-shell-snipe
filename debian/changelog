@@ -1,3 +1,10 @@
+dde-session-shell (6.2.4) unstable; urgency=medium
+
+  * fix: allow switching auth type after password expires
+  * fix: harden D-Bus auth and process execution security
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Tue, 22 Dec 2026 19:30:13 +0800
+
 dde-session-shell (6.2.3) unstable; urgency=medium
 
   * Release 6.2.3
