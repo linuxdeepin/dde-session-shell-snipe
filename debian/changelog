@@ -1,3 +1,11 @@
+dde-session-shell (6.3.2) unstable; urgency=medium
+
+  * fix: harden D-Bus auth and process execution security
+  * sync: from linuxdeepin/dde-session-shell
+  * sync: from linuxdeepin/dde-session-shell
+
+ -- Fangxun Zhao <zhaofangxun@uniontech.com>  Thu, 24 Dec 2026 19:38:29 +0800
+
 dde-session-shell (6.3.1) unstable; urgency=medium
 
   * sync: from linuxdeepin/dde-session-shell
