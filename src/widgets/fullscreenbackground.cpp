@@ -754,16 +754,17 @@ QMap<QString, QRect> FullScreenBackground::getScreenGeometryByXrandr()
         return screensGeometry;
     }
 
-    // 直接调用 xrandr，避免通过 /bin/sh 解释执行命令
+    // 启动 xrandr | grep connected 进程
     QProcess process;
-    process.start(QStringLiteral("xrandr"), {QStringLiteral("--query")});
-    if (!process.waitForStarted() || !process.waitForFinished()) {
-        qCWarning(DDE_SHELL) << "Run xrandr failed:" << process.errorString();
-        return screensGeometry;
-    }
+    QStringList arguments;
+    arguments << "-c"
+              << "xrandr | grep connected";
+    process.start("/bin/sh", arguments);
+    process.waitForStarted();
+    process.waitForFinished();
 
     // 读取进程输出并解析屏幕信息
-    const QString output = QString::fromLocal8Bit(process.readAllStandardOutput());
+    QString output = QString::fromLocal8Bit(process.readAll());
     QRegularExpression regex("(\\S+) connected (?:primary )?(\\d+)x(\\d+)\\+(\\d+)\\+(\\d+)");
     QRegularExpressionMatchIterator iter = regex.globalMatch(output);
     while (iter.hasNext()) {

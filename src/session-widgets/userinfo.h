@@ -78,6 +78,7 @@ public:
     inline bool isRemoteLogin() const { return m_isRemoteLogin; }
     inline bool isNoPasswordLogin() const { return m_isNoPasswordLogin || !m_isPasswordValid; }
     virtual inline bool isUserValid() const { return false; }
+    bool faceAutoUnlock() const { return m_faceAutoUnlock; }
     inline bool isUse24HourFormat() const { return m_isUse24HourFormat; }
 
     inline int expiredDayLeft() const { return m_expiredDayLeft; }
@@ -150,6 +151,7 @@ protected:
     bool m_isRemoteLogin;                // 远程图形会话登录状态
     bool m_isNoPasswordLogin;            // 无密码登录
     bool m_isPasswordValid;              // 用户是否设置密码
+    bool m_faceAutoUnlock = false;       // 是否支持人脸认证成功后直接进入桌面
     bool m_isUse24HourFormat;            // 24小时制
     int m_expiredDayLeft;                // 密码过期剩余天数
     int m_expiredState;                  // 密码过期状态

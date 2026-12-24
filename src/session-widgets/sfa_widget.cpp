@@ -38,6 +38,8 @@ SFAWidget::SFAWidget(QWidget *parent)
     , m_bioBottomSpacingHolder(new QSpacerItem(0, calcCurrentHeight(BIO_AUTH_STATE_BOTTOM_SPACING)))
     , m_authTypeBottomSpacingHolder(new QSpacerItem(0, calcCurrentHeight(CHOOSE_AUTH_TYPE_BUTTON_BOTTOM_SPACING)))
     , m_currentAuthType(AT_All)
+    , m_accountsConfig(Dtk::Core::DConfig::create("org.deepin.dde.control-center",
+                                                 "org.deepin.dde.control-center.accounts", {}, this))
 {
     setObjectName(QStringLiteral("SFAWidget"));
     setAccessibleName(QStringLiteral("SFAWidget"));
@@ -92,6 +94,13 @@ void SFAWidget::initUI()
 void SFAWidget::initConnections()
 {
     AuthWidget::initConnections();
+    const auto clearPendingFaceSuccess = [this] {
+        m_faceSuccessPending = false;
+    };
+    connect(m_model, &SessionBaseModel::currentUserChanged, this, clearPendingFaceSuccess);
+    connect(m_model, &SessionBaseModel::visibleChanged, this, clearPendingFaceSuccess);
+    connect(m_model, &SessionBaseModel::prepareForSleep, this, clearPendingFaceSuccess);
+    connect(m_model, &SessionBaseModel::onStatusChanged, this, clearPendingFaceSuccess);
     connect(m_model, &SessionBaseModel::authTypeChanged, this, &SFAWidget::setAuthType);
     connect(m_model, &SessionBaseModel::authStateChanged, this, &SFAWidget::setAuthState);
     connect(m_model, &SessionBaseModel::lightdmPamStartedChanged, this, &SFAWidget::onLightdmPamStartChanged);
@@ -304,6 +313,7 @@ void SFAWidget::setAuthState(const AuthType type, const AuthState state, const Q
         }
         break;
     case AT_Face:
+        m_faceSuccessPending = m_faceAuth && state == AS_Success && m_currentAuthType == AT_Face;
         if (m_faceAuth) {
             m_faceAuth->setAuthState(state, message);
         }
@@ -350,6 +360,9 @@ void SFAWidget::setAuthState(const AuthType type, const AuthState state, const Q
         }
         break;
     case AT_All:
+        if (state != AS_Success) {
+            m_faceSuccessPending = false;
+        }
         checkAuthResult(AT_All, state);
         break;
     default:
@@ -723,20 +736,7 @@ void SFAWidget::initFaceAuth()
     connect(m_faceAuth, &AuthFace::authFinished, this, [this](const AuthState authState) {
         checkAuthResult(AT_Face, authState);
     });
-    connect(m_lockButton, &QPushButton::clicked, this, [this] {
-        if (m_faceAuth == nullptr) return;
-        if (m_faceAuth->authState() == AS_Success) {
-            m_faceAuth->setAuthState(AS_Ended, "Ended");
-
-            if (m_model->currentUser()->isLdapUser()
-                && LPUtil::loginType() == LPUtil::Type::CLT_MFA)
-            {
-                initCustomMFAAuth();
-            } else {
-                emit authFinished();
-            }
-        }
-    });
+    connect(m_lockButton, &QPushButton::clicked, this, &SFAWidget::confirmFaceAuthentication, Qt::UniqueConnection);
 
     /* 认证选择按钮 */
     ButtonBoxButton *btn = new ButtonBoxButton(QIcon(Face_Auth), QString(), this);
@@ -1024,9 +1024,9 @@ void SFAWidget::initCustomAuth(LoginPlugin* plugin)
 void SFAWidget::checkAuthResult(const AuthCommon::AuthType type, const AuthCommon::AuthState state)
 {
     // 等所有类型验证通过的时候在发送验证完成信息，否则DA的验证结果可能还没有刷新，导致lightdm调用pam验证失败
-    // 人脸和虹膜是手动点击解锁按钮后发送，无需处理
+    // 虹膜是手动点击解锁按钮后发送，无需处理
     if (type == AT_All && state == AS_Success) {
-        if( m_model->appType() != AppType::Login || m_model->isLightdmPamStarted()){
+        if (m_model->appType() != AppType::Login || m_model->isLightdmPamStarted()) {
             sendAuthFinished();
         }
 
@@ -1560,13 +1560,61 @@ bool SFAWidget::showAuthButtonBox() const
 
 void SFAWidget::onLightdmPamStartChanged()
 {
-    if (m_model->getAuthResult().authType == AT_All && m_model->getAuthResult().authState == AS_Success) {
+    const auto &result = m_model->getAuthResult();
+    if (result.authType == AT_All && result.authState == AS_Success)
         sendAuthFinished();
+}
+
+void SFAWidget::confirmFaceAuthentication()
+{
+    if (!m_faceAuth || m_faceAuth->authState() != AS_Success)
+        return;
+
+    m_faceSuccessPending = false;
+    m_faceAuth->setAuthState(AS_Ended, "Ended");
+    if (m_model->currentUser()->isLdapUser() && LPUtil::loginType() == LPUtil::Type::CLT_MFA)
+        initCustomMFAAuth();
+    else
+        emit authFinished();
+}
+
+void SFAWidget::tryAutoConfirmFace()
+{
+    if (!m_faceSuccessPending || (m_model->appType() == AppType::Login && !m_model->isLightdmPamStarted()))
+        return;
+
+    m_faceSuccessPending = false;
+    if (!isVisible() || !m_user || m_user != m_model->currentUser()
+        || !m_user->isUserValid() || m_model->getAuthProperty().MFAFlag
+        || m_model->currentModeState() != SessionBaseModel::PasswordMode
+        || m_model->powerAction() == SessionBaseModel::RequireShutdown
+        || m_model->powerAction() == SessionBaseModel::RequireRestart)
+        return;
+
+    if (!m_user->faceAutoUnlock() || !m_accountsConfig || !m_accountsConfig->isValid())
+        return;
+
+    // Hidden affects the editor only. Unknown/missing policies require confirmation.
+    const auto status = m_accountsConfig->value("faceAutoUnlockStatus");
+    if (status != "Enabled" && status != "Hidden")
+        return;
+
+    if (m_user->isDomainUser()) {
+        const auto allowed = m_accountsConfig->value("domainUserFaceAutoUnlockEnable");
+        if (allowed.userType() != QMetaType::Bool || !allowed.toBool())
+            return;
     }
+
+    confirmFaceAuthentication();
 }
 
 void SFAWidget::sendAuthFinished()
 {
+    if (m_currentAuthType == AT_Face && m_faceAuth && m_faceAuth->authState() == AS_Success) {
+        tryAutoConfirmFace();
+        return;
+    }
+
     if ((m_passwordAuth && AS_Success == m_passwordAuth->authState())
         || (m_ukeyAuth && AS_Success == m_ukeyAuth->authState())
         || (m_fingerprintAuth && AS_Success == m_fingerprintAuth->authState())
