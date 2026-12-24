@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2021 - 2022 UnionTech Software Technology Co., Ltd.
+// SPDX-FileCopyrightText: 2021 - 2026 UnionTech Software Technology Co., Ltd.
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -11,6 +11,7 @@
 #include "buttonbox.h"
 #include "assist_login_widget.h"
 
+#include <DConfig>
 #include <DArrowRectangle>
 #include <DBlurEffectWidget>
 #include <DButtonBox>
@@ -69,6 +70,8 @@ private:
     void initPasskeyAuth();
     void initUKeyAuth();
     void initFaceAuth();
+    void confirmFaceAuthentication();
+    void tryAutoConfirmFace();
     void initIrisAuth();
     void initCustomAuth(LoginPlugin* plugin);
     void initCustomMFAAuth();
@@ -98,6 +101,9 @@ private:
     QSpacerItem *m_bioBottomSpacingHolder;
     QSpacerItem *m_authTypeBottomSpacingHolder;
     int m_currentAuthType;
+    Dtk::Core::DConfig *m_accountsConfig;
+    // Face recognition succeeded, awaiting overall success and LightDM PAM readiness.
+    bool m_faceSuccessPending = false;
 
     QMap<int, ButtonBoxButton *> m_authButtons;
     QMap<QString, QPointer<AuthCustom>> m_customAuths;

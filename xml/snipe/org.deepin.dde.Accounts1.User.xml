@@ -68,6 +68,7 @@
   <property name="Shell" type="s" access="read"/>
   <property name="PasswordStatus" type="s" access="read"/>
   <property name="SystemAccount" type="b" access="read"/>
+  <property name="FaceAutoUnlock" type="b" access="read"/>
   <property name="Use24HourFormat" type="b" access="read"/>
   <property name="AccountType" type="i" access="read"/>
   <property name="LoginTime" type="t" access="read"/>

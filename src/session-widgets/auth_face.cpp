@@ -140,6 +140,7 @@ void AuthFace::setAuthState(const AuthCommon::AuthState state, const QString &re
         m_textLabel->setText(tr("Verify your Face ID"));
         break;
     case AuthCommon::AS_Ended:
+        setAnimationState(false);
         break;
     case AuthCommon::AS_Locked:
         setAnimationState(false);

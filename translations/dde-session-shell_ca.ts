@@ -1,5 +1,24 @@
 <?xml version="1.0" ?><!DOCTYPE TS><TS version="2.1" language="ca">
 <context>
+    <name>ActiveSessionConfirmWidget</name>
+    <message>
+        <source>Confirm Login</source>
+        <translation>Confirmeu l&apos;inici de sessió</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel·la</translation>
+    </message>
+    <message>
+        <source>This account is already logged in elsewhere. Continuing will force logout the existing session. Proceed with login?</source>
+        <translation>Aquest compte ja ha iniciat la sessió en un altre lloc. Si continueu, es forçarà el tancament de la sessió existent. Voleu procedir a l&apos;inici de sessió?</translation>
+    </message>
+    <message>
+        <source>Two remote users are already signed in, which is the maximum allowed. Wait for a remote user to sign out, then try again.</source>
+        <translation>Dos usuaris remots ja han iniciat la sessió, la qual cosa és el màxim permès. Espereu que un usuari remot tanqui la sessió i torneu-ho a provar.</translation>
+    </message>
+</context>
+<context>
     <name>AuthFace</name>
     <message>
         <source>Face ID</source>
@@ -130,10 +149,6 @@
         <translation><numerusform>Si us plau, torneu-ho a intentar d&apos;aquí a %n minut.</numerusform><numerusform>Si us plau, torneu-ho a intentar d&apos;aquí a %n minuts.</numerusform></translation>
     </message>
     <message>
-        <source>Reset Password</source>
-        <translation>Restableix la contrasenya</translation>
-    </message>
-    <message>
         <source>Forgot password?</source>
         <translation>Heu oblidat la contrasenya?</translation>
     </message>
@@ -147,10 +162,6 @@
     <message numerus="yes">
         <source>Please try again %n minutes later</source>
         <translation><numerusform>Si us plau, torneu-ho a intentar d&apos;aquí a %n minut.</numerusform><numerusform>Si us plau, torneu-ho a intentar d&apos;aquí a %n minuts.</numerusform></translation>
-    </message>
-    <message>
-        <source>Reset Password</source>
-        <translation>Restableix la contrasenya</translation>
     </message>
     <message>
         <source>Forgot password?</source>
@@ -493,6 +504,21 @@
     <message>
         <source>Turn off</source>
         <translation>Desactiva</translation>
+    </message>
+</context>
+<context>
+    <name>AuthModule</name>
+    <message>
+        <source>Reset Password</source>
+        <translation>Restableix la contrasenya</translation>
+    </message>
+    <message>
+        <source>Security Questions</source>
+        <translation>Preguntes de seguretat</translation>
+    </message>
+    <message>
+        <source>Forgot password?</source>
+        <translation>No recordeu la contrasenya?</translation>
     </message>
 </context>
 </TS>

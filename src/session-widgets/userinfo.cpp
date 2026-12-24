@@ -50,6 +50,7 @@ User::User(const User &user)
     , m_isRemoteLogin(user.m_isRemoteLogin)
     , m_isNoPasswordLogin(user.m_isNoPasswordLogin)
     , m_isPasswordValid(user.m_isPasswordValid)
+    , m_faceAutoUnlock(user.m_faceAutoUnlock)
     , m_isUse24HourFormat(user.m_isUse24HourFormat)
     , m_expiredDayLeft(user.m_expiredDayLeft)
     , m_expiredState(user.m_expiredState)
@@ -297,6 +298,11 @@ void NativeUser::initConnections()
     connect(m_userInter, &UserInter::WeekdayFormatChanged, this, &NativeUser::updateWeekdayFormat);
     connect(m_userInter, &UserInter::UidChanged, this, &NativeUser::updateUid);
     connect(m_userInter, &UserInter::UserNameChanged, this, &NativeUser::updateName);
+#ifdef ENABLE_DSS_SNIPE
+    connect(m_userInter, &UserInter::FaceAutoUnlockChanged, this, [this](bool enabled) {
+        m_faceAutoUnlock = enabled;
+    });
+#endif
     connect(m_userInter, &UserInter::Use24HourFormatChanged, this, &NativeUser::updateUse24HourFormat);
     connect(m_userInter, &UserInter::PasswordLastChangeChanged, this, &NativeUser::updatePasswordExpiredInfo);
     connect(m_userInter, &UserInter::MaxPasswordAgeChanged, this, &NativeUser::updatePasswordExpiredInfo);
@@ -308,6 +314,11 @@ void NativeUser::initData()
     m_isAutomaticLogin = m_userInter->automaticLogin();
     m_isNoPasswordLogin = m_userInter->noPasswdLogin();
     m_isPasswordValid = (m_userInter->passwordStatus() == "P");
+#ifdef ENABLE_DSS_SNIPE
+    m_faceAutoUnlock = m_userInter->faceAutoUnlock();
+#else
+    m_faceAutoUnlock = false;
+#endif
     m_isUse24HourFormat = m_userInter->use24HourFormat();
     m_expiredState = m_userInter->PasswordExpiredInfo(m_expiredDayLeft).value();
     m_shortDateFormat = m_userInter->shortDateFormat();
@@ -574,6 +585,11 @@ void NativeUser::updateUserInfo()
     updateAutomaticLogin(m_userInter->automaticLogin());
     updateNoPasswordLogin(m_userInter->noPasswdLogin());
     updatePasswordState(m_userInter->passwordStatus());
+#ifdef ENABLE_DSS_SNIPE
+    m_faceAutoUnlock = m_userInter->faceAutoUnlock();
+#else
+    m_faceAutoUnlock = false;
+#endif
     updateUse24HourFormat(m_userInter->use24HourFormat());
     updatePasswordExpiredInfo();
     updateShortDateFormat(m_userInter->shortDateFormat());
