@@ -380,15 +380,20 @@ void AuthPassword::setAuthState(const AuthState state, const QString &result)
         m_lineEdit->lineEdit()->selectAll();
         setLineEditEnabled(true);
         const int leftTimes = static_cast<int>(m_limitsInfo->maxTries - m_limitsInfo->numFailures);
+
+        auto errStr = QString();
         if (leftTimes > 1) {
-            setLineEditInfo(tr("Verification failed, %n chances left", "", leftTimes), PlaceHolderText);
+            errStr = tr("Wrong Password, %n chances left", "", leftTimes);
         } else if (leftTimes == 1) {
-            setLineEditInfo(tr("Verification failed, only one chance left"), PlaceHolderText);
+            errStr = tr("Wrong Password, only one chance left");
         }
-        if (canShowPasswrodErrorTip()) {
-            showErrorTip(tr("Wrong Password"));
-        } else if (!m_limitsInfo->locked) {
-            setLineEditInfo(tr("Wrong Password"), AlertText);
+
+        if (!m_limitsInfo->locked) {
+            if (canShowPasswrodErrorTip()) {
+                showErrorTip(tr("Wrong Password"));
+            } else {
+                setLineEditInfo(errStr, AlertText);
+            }
         }
 
         m_showPrompt = false;
