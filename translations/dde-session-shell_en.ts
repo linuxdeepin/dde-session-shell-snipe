@@ -270,6 +270,33 @@
     </message>
 </context>
 <context>
+    <name>GreeterPasswordChange</name>
+    <message>
+        <source>Password change failed. Please try again.</source>
+        <translation>Password change failed. Please try again.</translation>
+    </message>
+    <message>
+        <source>Password cannot be empty</source>
+        <translation>Password cannot be empty</translation>
+    </message>
+    <message>
+        <source>The two password inputs are inconsistent.</source>
+        <translation>The two password inputs are inconsistent.</translation>
+    </message>
+    <message>
+        <source>New password must differ from the current password</source>
+        <translation>New password must differ from the current password</translation>
+    </message>
+    <message>
+        <source>Use English letters, numbers, half-width symbols and spaces for the new password.</source>
+        <translation>Use English letters, numbers, half-width symbols and spaces for the new password.</translation>
+    </message>
+    <message>
+        <source>The hint is visible to all users. Do not include the password here.</source>
+        <translation>The hint is visible to all users. Do not include the password here.</translation>
+    </message>
+</context>
+<context>
     <name>GreeterWorker</name>
     <message>
         <source>Wrong account</source>
@@ -278,6 +305,18 @@
     <message>
         <source>Wrong Password</source>
         <translation>Wrong Password</translation>
+    </message>
+    <message>
+        <source>Password change failed. Please try again.</source>
+        <translation>Password change failed. Please try again.</translation>
+    </message>
+    <message>
+        <source>Failed to sign out other sessions</source>
+        <translation>Failed to sign out other sessions</translation>
+    </message>
+    <message>
+        <source>Session sign-out timed out. Please retry.</source>
+        <translation>Session sign-out timed out. Please retry.</translation>
     </message>
 </context>
 <context>
@@ -310,6 +349,156 @@
     </message>
 </context>
 <context>
+    <name>LockPasswordChange</name>
+    <message>
+        <source>Password change timed out. Please try again.</source>
+        <translation>Password change timed out. Please try again.</translation>
+    </message>
+    <message>
+        <source>Unable to check password expiration. Please authenticate again.</source>
+        <translation>Unable to check password expiration. Please authenticate again.</translation>
+    </message>
+    <message>
+        <source>A password expiration check is still running. Please try again shortly.</source>
+        <translation>A password expiration check is still running. Please try again shortly.</translation>
+    </message>
+    <message>
+        <source>Unable to check password expiration or account access. Please authenticate again.</source>
+        <translation>Unable to check password expiration or account access. Please authenticate again.</translation>
+    </message>
+    <message>
+        <source>The password cannot be empty or contain a line break.</source>
+        <translation>The password cannot be empty or contain a line break.</translation>
+    </message>
+    <message>
+        <source>The two password inputs are inconsistent.</source>
+        <translation>The two password inputs are inconsistent.</translation>
+    </message>
+    <message>
+        <source>The hint is visible to all users. Do not include the password here.</source>
+        <translation>The hint is visible to all users. Do not include the password here.</translation>
+    </message>
+    <message>
+        <source>Use English letters, numbers, half-width symbols and spaces for the new password.</source>
+        <translation>Use English letters, numbers, half-width symbols and spaces for the new password.</translation>
+    </message>
+    <message>
+        <source>New password must differ from the current password</source>
+        <translation>New password must differ from the current password</translation>
+    </message>
+    <message>
+        <source>Password change failed. Please try again.</source>
+        <translation>Password change failed. Please try again.</translation>
+    </message>
+    <message>
+        <source>Unable to run the password change process. Please try again.</source>
+        <translation>Unable to run the password change process. Please try again.</translation>
+    </message>
+    <message>
+        <source>Checking password expiration...</source>
+        <translation>Checking password expiration...</translation>
+    </message>
+    <message>
+        <source>Please enter the old password.</source>
+        <translation>Please enter the old password.</translation>
+    </message>
+    <message>
+        <source>Please enter the new password.</source>
+        <translation>Please enter the new password.</translation>
+    </message>
+    <message>
+        <source>Confirm the new password.</source>
+        <translation>Confirm the new password.</translation>
+    </message>
+    <message>
+        <source>Changing password...</source>
+        <translation>Changing password...</translation>
+    </message>
+</context>
+<context>
+    <name>LockPasswordChangeWidget</name>
+    <message>
+        <source>Please enter the old password.</source>
+        <translation>Please enter the old password.</translation>
+    </message>
+    <message>
+        <source>Please enter the new password.</source>
+        <translation>Please enter the new password.</translation>
+    </message>
+    <message>
+        <source>Confirm the new password.</source>
+        <translation>Confirm the new password.</translation>
+    </message>
+    <message>
+        <source>Password Hint(optional)</source>
+        <translation>Password Hint(optional)</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancel</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Save</translation>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation>Unlock</translation>
+    </message>
+    <message>
+        <source>Checking password expiration...</source>
+        <translation>Checking password expiration...</translation>
+    </message>
+    <message>
+        <source>Changing password...</source>
+        <translation>Changing password...</translation>
+    </message>
+    <message>
+        <source>Password expired. Please change it.</source>
+        <translation>Password expired. Please change it.</translation>
+    </message>
+    <message>
+        <source>Password must have at least %1 characters</source>
+        <translation>Password must have at least %1 characters</translation>
+    </message>
+    <message>
+        <source>Password must be no more than %1 characters</source>
+        <translation>Password must be no more than %1 characters</translation>
+    </message>
+    <message>
+        <source>Use English letters, numbers, half-width symbols and spaces for the new password.</source>
+        <translation>Use English letters, numbers, half-width symbols and spaces for the new password.</translation>
+    </message>
+    <message>
+        <source>The password should differ from the username</source>
+        <translation>The password should differ from the username</translation>
+    </message>
+    <message>
+        <source>Password must contain at least %1 types of characters</source>
+        <translation>Password must contain at least %1 types of characters</translation>
+    </message>
+    <message>
+        <source>Password does not meet the local password rules.</source>
+        <translation>Password does not meet the local password rules.</translation>
+    </message>
+    <message>
+        <source>Password cannot be empty</source>
+        <translation>Password cannot be empty</translation>
+    </message>
+    <message>
+        <source>The two password inputs are inconsistent.</source>
+        <translation>The two password inputs are inconsistent.</translation>
+    </message>
+    <message>
+        <source>New password must differ from the current password</source>
+        <translation>New password must differ from the current password</translation>
+    </message>
+    <message>
+        <source>The hint is visible to all users. Do not include the password here.</source>
+        <translation>The hint is visible to all users. Do not include the password here.</translation>
+    </message>
+</context>
+<context>
     <name>LockWorker</name>
     <message>
         <source>Fingerprint verification timed out, please enter your password manually</source>
@@ -318,6 +507,10 @@
     <message>
         <source>Failed to match fingerprint</source>
         <translation>Failed to match fingerprint</translation>
+    </message>
+    <message>
+        <source>Unable to verify the current account for password change.</source>
+        <translation>Unable to verify the current account for password change.</translation>
     </message>
 </context>
 <context>
@@ -518,6 +711,21 @@
     <message>
         <source>Closing the programs and logging out, please wait...</source>
         <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>dcc::widgets::SecurityLevelItem</name>
+    <message>
+        <source>Weak</source>
+        <translation>Weak</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Medium</translation>
+    </message>
+    <message>
+        <source>Strong</source>
+        <translation>Strong</translation>
     </message>
 </context>
 <context>
