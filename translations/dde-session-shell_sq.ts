@@ -241,27 +241,27 @@
     <name>GreeterPasswordChange</name>
     <message>
         <source>Password change failed. Please try again.</source>
-        <translation type="unfinished"/>
+        <translation>Ndryshimi i fjalëkalimit dështoi. Ju lutemi, riprovoni.</translation>
     </message>
     <message>
         <source>Password cannot be empty</source>
-        <translation type="unfinished"/>
+        <translation>Fjalëkalimi s’mund të jetë i zbrazët</translation>
     </message>
     <message>
         <source>The two password inputs are inconsistent.</source>
-        <translation type="unfinished"/>
+        <translation>Dy fjalëkalimet s’përputhen.</translation>
     </message>
     <message>
         <source>New password must differ from the current password</source>
-        <translation type="unfinished"/>
+        <translation>Fjalëkalimi i ri duhet të jetë i ndryshëm nga ai i tanishmi</translation>
     </message>
     <message>
         <source>Use English letters, numbers, half-width symbols and spaces for the new password.</source>
-        <translation type="unfinished"/>
+        <translation>Përdorni për fjalëkalimin e ri shkronja të anglishtes, numra, simbole në gjysmë gjerësi dhe hapësira.</translation>
     </message>
     <message>
         <source>The hint is visible to all users. Do not include the password here.</source>
-        <translation type="unfinished"/>
+        <translation>Ndihmëza është e dukshme për krejt përdoruesit. Mos përfshini fjalëkalimin këtu.</translation>
     </message>
 </context>
 <context>
@@ -276,15 +276,15 @@
     </message>
     <message>
         <source>Password change failed. Please try again.</source>
-        <translation type="unfinished"/>
+        <translation>Ndryshimi i fjalëkalimit dështoi. Ju lutemi, riprovoni.</translation>
     </message>
     <message>
         <source>Failed to sign out other sessions</source>
-        <translation type="unfinished"/>
+        <translation>S’u arrit të dilej nga sesioni të tjerë</translation>
     </message>
     <message>
         <source>Session sign-out timed out. Please retry.</source>
-        <translation type="unfinished"/>
+        <translation>Daljes nga sesioni i mbaroi koha. Ju lutemi, riprovoni.</translation>
     </message>
 </context>
 <context>
@@ -320,150 +320,150 @@
     <name>LockPasswordChange</name>
     <message>
         <source>Password change timed out. Please try again.</source>
-        <translation type="unfinished"/>
+        <translation>Ndryshimit të fjalëkalimit i mbaroi koha. Ju lutemi, riprovoni.</translation>
     </message>
     <message>
         <source>Unable to check password expiration. Please authenticate again.</source>
-        <translation type="unfinished"/>
+        <translation>S’arrihet të kontrollohet skadim fjalëkalimi. Ju lutemi, ribëni mirëfilltësimin.</translation>
     </message>
     <message>
         <source>A password expiration check is still running. Please try again shortly.</source>
-        <translation type="unfinished"/>
+        <translation>Është ende duke u kryer një kontroll skadimi fjalëkalimi. Ju lutemi, riprovoni pas pak.</translation>
     </message>
     <message>
         <source>Unable to check password expiration or account access. Please authenticate again.</source>
-        <translation type="unfinished"/>
+        <translation>S’arrihet të kontrollohet skadim fjalëkalimi, ose përdorim llogarie. Ju lutemi, ribëni mirëfilltësimin.</translation>
     </message>
     <message>
         <source>The password cannot be empty or contain a line break.</source>
-        <translation type="unfinished"/>
+        <translation>Fjalëkalimi s’mund të jetë i zbrazët, apo të përmbajë një ndërprerje rreshti.</translation>
     </message>
     <message>
         <source>The two password inputs are inconsistent.</source>
-        <translation type="unfinished"/>
+        <translation>Dy fjalëkalimet s’përputhen.</translation>
     </message>
     <message>
         <source>The hint is visible to all users. Do not include the password here.</source>
-        <translation type="unfinished"/>
+        <translation>Ndihmëza është e dukshme për krejt përdoruesit. Mos përfshini fjalëkalimin këtu.</translation>
     </message>
     <message>
         <source>Use English letters, numbers, half-width symbols and spaces for the new password.</source>
-        <translation type="unfinished"/>
+        <translation>Përdorni për fjalëkalimin e ri shkronja të anglishtes, numra, simbole në gjysmë gjerësi dhe hapësira.</translation>
     </message>
     <message>
         <source>New password must differ from the current password</source>
-        <translation type="unfinished"/>
+        <translation>Fjalëkalimi i ri duhet të jetë i ndryshëm nga ai i tanishmi</translation>
     </message>
     <message>
         <source>Password change failed. Please try again.</source>
-        <translation type="unfinished"/>
+        <translation>Ndryshimi i fjalëkalimit dështoi. Ju lutemi, riprovoni.</translation>
     </message>
     <message>
         <source>Unable to run the password change process. Please try again.</source>
-        <translation type="unfinished"/>
+        <translation>S’arrihet të kryhet procesi i ndryshimit të llogarisë. Ju lutemi, riprovoni.</translation>
     </message>
     <message>
         <source>Checking password expiration...</source>
-        <translation type="unfinished"/>
+        <translation>Po kontrollohet skadim fjalëkalimi…</translation>
     </message>
     <message>
         <source>Please enter the old password.</source>
-        <translation type="unfinished"/>
+        <translation>Ju lutemi, jepni fjalëkalimin e vjetër.</translation>
     </message>
     <message>
         <source>Please enter the new password.</source>
-        <translation type="unfinished"/>
+        <translation>Ju lutemi, jepni fjalëkalimin e ri.</translation>
     </message>
     <message>
         <source>Confirm the new password.</source>
-        <translation type="unfinished"/>
+        <translation>Ripohoni fjalëkalimin e ri.</translation>
     </message>
     <message>
         <source>Changing password...</source>
-        <translation type="unfinished"/>
+        <translation>Po ndryshohet fjalëkalimi…</translation>
     </message>
 </context>
 <context>
     <name>LockPasswordChangeWidget</name>
     <message>
         <source>Please enter the old password.</source>
-        <translation type="unfinished"/>
+        <translation>Ju lutemi, jepni fjalëkalimin e vjetër.</translation>
     </message>
     <message>
         <source>Please enter the new password.</source>
-        <translation type="unfinished"/>
+        <translation>Ju lutemi, jepni fjalëkalimin e ri.</translation>
     </message>
     <message>
         <source>Confirm the new password.</source>
-        <translation type="unfinished"/>
+        <translation>Ripohoni fjalëkalimin e ri.</translation>
     </message>
     <message>
         <source>Password Hint(optional)</source>
-        <translation type="unfinished"/>
+        <translation>Ndihmëz Fjalëkalimi (opsionale)</translation>
     </message>
     <message>
         <source>Cancel</source>
-        <translation type="unfinished"/>
+        <translation>Anuloje</translation>
     </message>
     <message>
         <source>Save</source>
-        <translation type="unfinished"/>
+        <translation>Ruaje</translation>
     </message>
     <message>
         <source>Unlock</source>
-        <translation type="unfinished"/>
+        <translation>Shkyçe</translation>
     </message>
     <message>
         <source>Checking password expiration...</source>
-        <translation type="unfinished"/>
+        <translation>Po kontrollohet skadim fjalëkalimi…</translation>
     </message>
     <message>
         <source>Changing password...</source>
-        <translation type="unfinished"/>
+        <translation>Po ndryshohet fjalëkalimi…</translation>
     </message>
     <message>
         <source>Password expired. Please change it.</source>
-        <translation type="unfinished"/>
+        <translation>Fjalëkalimi skadoi. Ju lutemi, ndryshojeni.</translation>
     </message>
     <message>
         <source>Password must have at least %1 characters</source>
-        <translation type="unfinished"/>
+        <translation>Fjalëkalimi duhet të ketë të paktën %1 shenja</translation>
     </message>
     <message>
         <source>Password must be no more than %1 characters</source>
-        <translation type="unfinished"/>
+        <translation>Fjalëkalimi s’duhet të jetë më tepër se %1 shenja</translation>
     </message>
     <message>
         <source>Use English letters, numbers, half-width symbols and spaces for the new password.</source>
-        <translation type="unfinished"/>
+        <translation>Përdorni për fjalëkalimin e ri shkronja të anglishtes, numra, simbole në gjysmë gjerësi dhe hapësira.</translation>
     </message>
     <message>
         <source>The password should differ from the username</source>
-        <translation type="unfinished"/>
+        <translation>Fjalëkalimi duhet të jetë i ndryshëm nga emri i përdoruesit</translation>
     </message>
     <message>
         <source>Password must contain at least %1 types of characters</source>
-        <translation type="unfinished"/>
+        <translation>Fjalëkalimi duhet të përmbajë të paktën %1 lloje shenjash</translation>
     </message>
     <message>
         <source>Password does not meet the local password rules.</source>
-        <translation type="unfinished"/>
+        <translation>Fjalëkalimi s’plotëson rregullat vendore për fjalëkalime.</translation>
     </message>
     <message>
         <source>Password cannot be empty</source>
-        <translation type="unfinished"/>
+        <translation>Fjalëkalimi s’mund të jetë i zbrazët</translation>
     </message>
     <message>
         <source>The two password inputs are inconsistent.</source>
-        <translation type="unfinished"/>
+        <translation>Dy fjalëkalimet s’përputhen.</translation>
     </message>
     <message>
         <source>New password must differ from the current password</source>
-        <translation type="unfinished"/>
+        <translation>Fjalëkalimi i ri duhet të jetë i ndryshëm nga ai i tanishmi</translation>
     </message>
     <message>
         <source>The hint is visible to all users. Do not include the password here.</source>
-        <translation type="unfinished"/>
+        <translation>Ndihmëza është e dukshme për krejt përdoruesit. Mos përfshini fjalëkalimin këtu.</translation>
     </message>
 </context>
 <context>
@@ -478,7 +478,7 @@
     </message>
     <message>
         <source>Unable to verify the current account for password change.</source>
-        <translation type="unfinished"/>
+        <translation>S’arrihet të verifikohet llogaria e tanishme për ndryshim fjalëkalimi.</translation>
     </message>
 </context>
 <context>
