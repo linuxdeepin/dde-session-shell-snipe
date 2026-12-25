@@ -238,6 +238,33 @@
     </message>
 </context>
 <context>
+    <name>GreeterPasswordChange</name>
+    <message>
+        <source>Password change failed. Please try again.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Password cannot be empty</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>The two password inputs are inconsistent.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>New password must differ from the current password</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Use English letters, numbers, half-width symbols and spaces for the new password.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>The hint is visible to all users. Do not include the password here.</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
     <name>GreeterWorker</name>
     <message>
         <source>Wrong account</source>
@@ -246,6 +273,18 @@
     <message>
         <source>Wrong Password</source>
         <translation>Wrong Password</translation>
+    </message>
+    <message>
+        <source>Password change failed. Please try again.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Failed to sign out other sessions</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Session sign-out timed out. Please retry.</source>
+        <translation type="unfinished"/>
     </message>
 </context>
 <context>
@@ -278,6 +317,156 @@
     </message>
 </context>
 <context>
+    <name>LockPasswordChange</name>
+    <message>
+        <source>Password change timed out. Please try again.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Unable to check password expiration. Please authenticate again.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>A password expiration check is still running. Please try again shortly.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Unable to check password expiration or account access. Please authenticate again.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>The password cannot be empty or contain a line break.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>The two password inputs are inconsistent.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>The hint is visible to all users. Do not include the password here.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Use English letters, numbers, half-width symbols and spaces for the new password.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>New password must differ from the current password</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Password change failed. Please try again.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Unable to run the password change process. Please try again.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Checking password expiration...</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Please enter the old password.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Please enter the new password.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Confirm the new password.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Changing password...</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>LockPasswordChangeWidget</name>
+    <message>
+        <source>Please enter the old password.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Please enter the new password.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Confirm the new password.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Password Hint(optional)</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Unlock</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Checking password expiration...</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Changing password...</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Password expired. Please change it.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Password must have at least %1 characters</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Password must be no more than %1 characters</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Use English letters, numbers, half-width symbols and spaces for the new password.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>The password should differ from the username</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Password must contain at least %1 types of characters</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Password does not meet the local password rules.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Password cannot be empty</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>The two password inputs are inconsistent.</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>New password must differ from the current password</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>The hint is visible to all users. Do not include the password here.</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
     <name>LockWorker</name>
     <message>
         <source>Fingerprint verification timed out, please enter your password manually</source>
@@ -286,6 +475,10 @@
     <message>
         <source>Failed to match fingerprint</source>
         <translation>Failed to match fingerprint</translation>
+    </message>
+    <message>
+        <source>Unable to verify the current account for password change.</source>
+        <translation type="unfinished"/>
     </message>
 </context>
 <context>
@@ -485,6 +678,21 @@
     </message>
     <message>
         <source>Closing the programs and logging out, please wait...</source>
+        <translation type="unfinished"/>
+    </message>
+</context>
+<context>
+    <name>dcc::widgets::SecurityLevelItem</name>
+    <message>
+        <source>Weak</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation type="unfinished"/>
+    </message>
+    <message>
+        <source>Strong</source>
         <translation type="unfinished"/>
     </message>
 </context>
