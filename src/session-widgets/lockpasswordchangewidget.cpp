@@ -251,11 +251,11 @@ QString LockPasswordChangeWidget::localPasswordError(const QString &password) co
             continue;
         }
         switch (error) {
-        case PW_ERR_LENGTH_SHORT: return tr("Password must have at least %1 characters").arg(get_pw_min_length(LEVEL_STRICT_CHECK));
-        case PW_ERR_LENGTH_LONG: return tr("Password must be no more than %1 characters").arg(get_pw_max_length(LEVEL_STRICT_CHECK));
+        case PW_ERR_LENGTH_SHORT: return tr("Password must have at least %n characters", nullptr, get_pw_min_length(LEVEL_STRICT_CHECK));
+        case PW_ERR_LENGTH_LONG: return tr("Password must be no more than %n characters", nullptr, get_pw_max_length(LEVEL_STRICT_CHECK));
         case PW_ERR_CHARACTER_INVALID: return tr("Use English letters, numbers, half-width symbols and spaces for the new password.");
         case PW_ERR_SAME_AS_USERNAME: return tr("The password should differ from the username");
-        case PW_ERR_CHARACTER_TYPE_TOO_FEW: return tr("Password must contain at least %1 types of characters").arg(get_pw_min_character_type(LEVEL_STRICT_CHECK));
+        case PW_ERR_CHARACTER_TYPE_TOO_FEW: return tr("Password must contain at least %n types of characters", nullptr, get_pw_min_character_type(LEVEL_STRICT_CHECK));
         default: return tr("Password does not meet the local password rules.");
         }
     }
